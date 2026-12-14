@@ -118,6 +118,7 @@ $("wotdSpeak").addEventListener("click", () => wordOfDay && speak(wordOfDay.roma
 //    "transliterate": Roman <-> Meetei Mayek (GET /api/transliterate)
 // ---------------------------------------------------------------------------
 let mode = "translate";
+let missingWord = "";                     // first unknown word, for "Add it"
 const MAYEK_LETTER = /[ꯀ-꯿]/;   // any Meetei Mayek character
 
 function setMode(newMode) {
@@ -190,7 +191,6 @@ $("translateForm").addEventListener("submit", async (e) => {
 $("resSpeak").addEventListener("click", () => speak($("resRoman").textContent));
 
 // "Add it to the word bank" -> open Contribute with the word filled in.
-let missingWord = "";
 $("addMissingBtn").addEventListener("click", () => {
   show("contribute");
   $("fEnglish").value = missingWord;
@@ -364,23 +364,25 @@ function pendingRow(w) {
   const btn = document.createElement("button");
   btn.className = "btn green";
   btn.textContent = "Approve";
+  let approved = false;
   btn.addEventListener("click", async () => {
+    // Second click: the word is approved, so "Try it" opens Translate.
+    if (approved) return translateNow(w.english);
+
     btn.disabled = true;
     try {
       await postJSON(`/api/words/${w.id}/approve`);
+      approved = true;
       toast(`“${w.english}” approved. Learners can see it now.`);
-      // Replace the button with "Try it", which opens Translate.
       btn.textContent = "Try it ›";
       btn.className = "btn coral-bg";
-      btn.disabled = false;
-      btn.onclick = () => translateNow(w.english);
       const n = parseInt($("pendingCount").textContent, 10) - 1;
       $("pendingCount").textContent = `${Math.max(n, 0)} pending`;
     } catch (e) {
-      btn.disabled = false;
       toast(e.message);
     }
-  }, { once: true });
+    btn.disabled = false;
+  });
 
   li.append(mayek, info, btn);
   return li;

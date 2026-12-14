@@ -1,0 +1,3 @@
+# Keep the right line endings for each start script
+*.sh  text eol=lf
+*.bat text eol=crlf
