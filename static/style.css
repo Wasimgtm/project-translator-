@@ -1,0 +1,167 @@
+/* LonBridge - mobile-style UI. Plain CSS, no frameworks. */
+
+/* ---------- Colours used everywhere ---------- */
+:root {
+  --coral: #E0643C;
+  --green: #1D7A4A;
+  --bg: #FFF8F4;        /* warm white */
+  --card: #FFFFFF;
+  --dark: #14213D;      /* word-of-the-day card */
+  --text: #1F2328;
+  --muted: #6B7280;
+  --line: #EDE6E1;
+  --mayek: 'Noto Sans Meetei Mayek', sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #EFE7E1;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
+}
+
+/* ---------- Phone frame: centred on a laptop, full width on a phone ---------- */
+.phone {
+  max-width: 420px;
+  min-height: 100vh;
+  margin: 0 auto;
+  background: var(--bg);
+  padding: 24px 18px 96px;   /* bottom space for the nav bar */
+  position: relative;
+}
+@media (min-width: 480px) {
+  .phone { margin: 24px auto; min-height: 820px; border-radius: 32px;
+           box-shadow: 0 10px 40px #0002; }
+}
+
+/* ---------- Screens: only the active one is shown ---------- */
+.screen { display: none; }
+.screen.active { display: block; }
+
+/* ---------- Text ---------- */
+h1, h2, h3 { margin: 0 0 8px; }
+h2 { font-size: 20px; margin-top: 8px; }
+h3 { font-size: 16px; margin-top: 20px; }
+.greeting { font-size: 28px; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.coral { color: var(--coral); }
+.green-text { color: var(--green); }
+.roman { font-weight: 700; font-size: 18px; margin: 4px 0; }
+.msg { min-height: 1.2em; font-size: 14px; color: var(--green); }
+.msg.error { color: #B42318; }
+
+/* Meetei Mayek text always uses the Noto font */
+.mayek { font-family: var(--mayek); margin: 0; }
+.greeting-mayek { color: var(--coral); font-size: 26px; margin-bottom: 16px; }
+.big { font-size: 28px; }
+.huge { font-size: 44px; line-height: 1.3; }
+.preview { color: var(--coral); font-size: 26px; min-height: 34px; }
+
+/* ---------- Cards ---------- */
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 16px;
+  margin: 12px 0;
+  position: relative;
+}
+.card.warm { background: #FCEFE8; border-color: #F6D9CB; }
+.card.dark { background: var(--dark); color: #fff; border: none; }
+.card.dark .mayek { color: #FFB38F; }
+.card.flash { text-align: center; padding: 28px 16px; }
+
+/* ---------- Progress bar ---------- */
+.bar { height: 8px; background: var(--line); border-radius: 8px; overflow: hidden; }
+.bar-fill { height: 100%; width: 0; background: var(--green); transition: width .4s; }
+
+/* ---------- Home tiles ---------- */
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 18px 0; }
+.tile {
+  background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+  padding: 18px 14px; text-align: left; font: inherit; font-weight: 600;
+  cursor: pointer; display: flex; flex-direction: column; gap: 8px;
+}
+.tile:hover { border-color: var(--coral); }
+.tile-icon { font-size: 24px; color: var(--green); }
+
+/* ---------- Inputs and buttons ---------- */
+input {
+  width: 100%; padding: 12px; margin-bottom: 10px; font: inherit;
+  border: 1px solid var(--line); border-radius: 12px; background: #fff;
+}
+input:focus { outline: 2px solid var(--coral); border-color: transparent; }
+
+.btn {
+  border: none; border-radius: 12px; padding: 12px 18px; font: inherit;
+  font-weight: 700; cursor: pointer; color: #fff; width: 100%;
+}
+.btn.green, .green-bg { background: var(--green); }
+.btn.coral-bg { background: var(--coral); }
+.btn.grey { background: #E9E4E0; color: var(--text); }
+.btn:disabled { opacity: .5; cursor: default; }
+
+.row { display: flex; gap: 12px; }
+.row > * { flex: 1; }
+
+.pill {
+  background: #fff; border: 1px solid var(--line); border-radius: 999px;
+  padding: 10px; text-align: center; font-weight: 700;
+}
+
+/* Round speaker button */
+.speak {
+  position: absolute; right: 16px; top: 16px;
+  width: 44px; height: 44px; border-radius: 50%; border: none;
+  background: var(--coral); color: #fff; font-size: 18px; cursor: pointer;
+}
+.card.flash .speak { position: static; margin-top: 12px; }
+.tts-note { font-size: 11px; color: var(--muted); margin: 6px 0 0; }
+
+/* ---------- Review list ---------- */
+.review-list { list-style: none; padding: 0; margin: 0; }
+.review-list li {
+  display: flex; align-items: center; gap: 12px;
+  background: #fff; border: 1px solid var(--line); border-radius: 14px;
+  padding: 12px; margin-bottom: 10px;
+}
+.review-list .mayek { font-size: 22px; color: var(--coral); min-width: 70px; }
+.review-list .info { flex: 1; font-size: 14px; }
+.review-list .btn { width: auto; padding: 8px 12px; }
+
+/* ---------- Progress stats ---------- */
+.stat { text-align: center; }
+.stat b { display: block; font-size: 32px; }
+.stat span { font-size: 13px; color: var(--muted); }
+
+/* ---------- Weekly bar chart (pure CSS) ---------- */
+.chart {
+  display: flex; align-items: flex-end; gap: 10px;
+  height: 160px; padding: 12px; background: #fff;
+  border: 1px solid var(--line); border-radius: 16px;
+}
+.chart .day { flex: 1; display: flex; flex-direction: column; align-items: center;
+              justify-content: flex-end; height: 100%; font-size: 12px; color: var(--muted); }
+.chart .col { width: 100%; background: var(--green); border-radius: 6px 6px 0 0;
+              min-height: 4px; transition: height .4s; }
+.chart .today .col { background: var(--coral); }
+.chart .count { font-size: 11px; margin-bottom: 2px; }
+
+/* ---------- Bottom navigation ---------- */
+.bottom-nav {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  display: flex; background: #fff; border-top: 1px solid var(--line);
+  border-radius: 0 0 32px 32px; padding: 8px 4px 12px;
+}
+@media (max-width: 479px) {
+  .bottom-nav { position: fixed; border-radius: 0; }
+}
+.bottom-nav button {
+  flex: 1; background: none; border: none; cursor: pointer; font-size: 18px;
+  color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 2px;
+}
+.bottom-nav button span { font-size: 11px; }
+.bottom-nav button.active { color: var(--coral); font-weight: 700; }

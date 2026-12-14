@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LonBridge</title>
+  <!-- Small tab icon drawn inline (coral circle with "L"), so no extra file is needed -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23E0643C'/%3E%3Ctext x='16' y='22' font-size='18' font-family='sans-serif' font-weight='bold' fill='white' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E">
+
+  <!-- Noto Sans Meetei Mayek from Google Fonts, so the script shows on any laptop -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Noto+Sans+Meetei+Mayek:wght@400;700&display=swap">
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="phone">
+
+  <!-- ===================== 1. HOME ===================== -->
+  <section class="screen active" id="home">
+    <h1 class="greeting">Khurumjari!</h1>
+    <p class="mayek greeting-mayek">ꯈꯨꯔꯨꯝꯖꯔꯤ</p>
+
+    <!-- Lesson progress bar -->
+    <p class="muted small">Continue: Greetings &middot; Lesson 1</p>
+    <div class="bar"><div class="bar-fill" id="lessonBar"></div></div>
+    <p class="muted small" id="lessonText"></p>
+
+    <!-- Four tiles -->
+    <div class="tiles">
+      <button class="tile" data-go="translate"><span class="tile-icon">⇄</span>Translate</button>
+      <button class="tile" data-go="learn"><span class="tile-icon">📖</span>Learn</button>
+      <button class="tile" id="listenTile"><span class="tile-icon">🎧</span>Listen</button>
+      <button class="tile" data-go="learn"><span class="tile-icon">💬</span>Practice</button>
+    </div>
+
+    <!-- Word of the day -->
+    <div class="card dark" id="wotd">
+      <p class="small">Word of the day</p>
+      <p class="mayek big" id="wotdMayek">…</p>
+      <p><b id="wotdRoman"></b> &middot; <span id="wotdEnglish"></span></p>
+    </div>
+  </section>
+
+  <!-- ===================== 2. TRANSLATE ===================== -->
+  <section class="screen" id="translate">
+    <div class="pill">English ⇄ <span class="coral">Meiteilon</span></div>
+
+    <form id="translateForm" class="card">
+      <input id="q" placeholder="Type a word, e.g. thank you" autocomplete="off">
+      <button class="btn green" type="submit">Translate</button>
+    </form>
+
+    <div class="card warm" id="result" hidden>
+      <p class="mayek huge" id="resMayek"></p>
+      <p class="roman" id="resRoman"></p>
+      <p class="muted small">source: <span id="resSource"></span></p>
+      <button class="speak" id="resSpeak" type="button" aria-label="Play pronunciation">🔊</button>
+      <p class="tts-note">TTS fallback, not a native recording</p>
+    </div>
+    <p class="msg" id="translateMsg"></p>
+  </section>
+
+  <!-- ===================== 3. VOCABULARY (flashcards) ===================== -->
+  <section class="screen" id="learn">
+    <h2>Vocabulary &middot; Greetings</h2>
+    <p class="muted small" id="cardCount"></p>
+
+    <div class="card flash" id="flashcard">
+      <p class="mayek huge" id="fcMayek"></p>
+      <p class="roman" id="fcRoman"></p>
+      <p class="muted" id="fcEnglish"></p>
+      <button class="speak green-bg" id="fcSpeak" type="button" aria-label="Play pronunciation">🔊</button>
+      <p class="tts-note">TTS fallback, not a native recording</p>
+    </div>
+
+    <div class="row">
+      <button class="btn grey" id="againBtn">Again</button>
+      <button class="btn green" id="gotBtn">Got it</button>
+    </div>
+    <p class="msg" id="learnMsg"></p>
+  </section>
+
+  <!-- ===================== 4. CONTRIBUTE & REVIEW ===================== -->
+  <section class="screen" id="contribute">
+    <h2>Add a word</h2>
+    <form id="wordForm" class="card">
+      <input id="fEnglish" placeholder="English (e.g. rice)" required>
+      <input id="fRoman" placeholder="Meiteilon, Roman spelling (e.g. chak)" required>
+      <p class="mayek preview" id="fPreview"></p>
+      <input id="fCategory" placeholder="Category (optional)">
+      <input id="fDialect" placeholder="Dialect / village (optional)">
+      <button class="btn coral-bg" type="submit">Submit for review</button>
+      <p class="msg" id="wordMsg"></p>
+    </form>
+
+    <h2>Elder review <span class="muted small">(pending words)</span></h2>
+    <ul class="review-list" id="pendingList"></ul>
+  </section>
+
+  <!-- ===================== 5. PROGRESS ===================== -->
+  <section class="screen" id="progress">
+    <h2>Your progress</h2>
+    <div class="row">
+      <div class="card stat"><b class="green-text" id="statWords">0</b><span>words known</span></div>
+      <div class="card stat"><b class="coral" id="statLessons">0</b><span>lessons done</span></div>
+    </div>
+
+    <h3>This week</h3>
+    <div class="chart" id="weekChart"></div>
+    <p class="muted small">"Got it" taps per day, saved in this browser.</p>
+  </section>
+
+  <!-- ===================== Bottom navigation ===================== -->
+  <nav class="bottom-nav">
+    <button data-go="home" class="active">🏠<span>Home</span></button>
+    <button data-go="translate">⇄<span>Translate</span></button>
+    <button data-go="learn">📖<span>Learn</span></button>
+    <button data-go="contribute">➕<span>Contribute</span></button>
+    <button data-go="progress">📊<span>Progress</span></button>
+  </nav>
+</div>
+
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

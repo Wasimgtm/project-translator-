@@ -1,0 +1,11 @@
+# Virtual environment (rebuild with: pip install -r requirements.txt)
+venv/
+
+# Python's compiled cache files
+__pycache__/
+
+# SQLite database created when the app runs
+*.db
+
+# pytest's cache folder
+.pytest_cache/
