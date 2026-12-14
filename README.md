@@ -12,6 +12,9 @@ Working prototype, starting with **Meiteilon (Manipuri)** in **Meetei Mayek** sc
 | **Supervisor** | Prof. Sanjoy Das |
 | **Department** | Department of Computer Science, Indira Gandhi National Tribal University, Regional Campus Manipur |
 
+**Try it online:** `https://YOURNAME.pythonanywhere.com` (replace with the real link after
+deployment, see [DEPLOY.md](DEPLOY.md)).
+
 ---
 
 ## About
@@ -37,8 +40,17 @@ This prototype proves the core idea from Chapter 5 of the project report:
 | **Home** | Greeting in Roman and Meetei Mayek, word of the day, progress bar of the current lesson, quick tiles |
 | **Translate** | English → Meiteilon with a *source* badge; swap button for Roman ⇄ Mayek transliteration; speaker plays the **native recording** (green badge) or browser TTS (orange "TTS fallback" badge); friendly "Not in word bank yet" message |
 | **Learn** | Lesson dropdown (Greetings, Family, Numbers, Food, Nature, Body, Colours, Phrases); flip-card flashcards; **Again / Got it** saved to the database with a short "ding"; **🎧 Listen** list of all words with recordings |
-| **Contribute & Review** | Add a word with live Meetei Mayek preview and **🎤 Record pronunciation** (up to 5 s); Elder Reviewer list grouped by category, with ▶ play, **Approve** and **Approve all in this category** |
+| **Contribute & Review** | Add a word with live Meetei Mayek preview and **🎤 Record pronunciation** (up to 5 s); Elder Reviewer list grouped by category, with ▶ play, **Approve** and **Approve all in this category** (🔒 reviewer PIN) |
 | **Progress** | Words known, lessons done, weekly bar chart drawn with CSS |
+| **About** (ⓘ, top right) | Project, student and supervisor, "How to use", GitHub link and a **QR code** of the site's own link, drawn in the browser by `static/qr.js` |
+
+### Reviewer PIN
+
+Everyone can translate, learn and add words. **Approving words and uploading recordings need the
+reviewer PIN.** The app asks for it once in a small box and remembers it until the browser tab is
+closed. The PIN is read from the environment variable `REVIEWER_PIN`: on your laptop the default is
+**`1234`**; online you set your own PIN in the WSGI file (DEPLOY.md, step 7). After 5 wrong PINs, the
+same address must wait 10 minutes.
 
 ## Tech stack
 
@@ -60,18 +72,22 @@ lonbridge/
 ├── database.py          SQLite schema (5 tables); loads words and lessons from data/words.csv
 ├── translator.py        Dictionary-first translation engine with MT hook
 ├── translit.py          Rule-based Roman <-> Meetei Mayek transliteration
-├── test_lonbridge.py    12 unit tests (8 from Table 6.1 of the report + 4 new)
+├── wsgi.py              Entry point for the web server (PythonAnywhere)
+├── test_lonbridge.py    15 unit tests (8 from Table 6.1 of the report + 7 new)
 ├── data/
 │   └── words.csv        The word list (sample data); edit it to add words
 ├── templates/
-│   └── index.html       The 5 app screens
+│   └── index.html       The 5 app screens + About, link-preview tags
 ├── static/
 │   ├── style.css        Design (colours, phone frame, animations)
-│   ├── app.js           Screen logic, recording, sounds; calls the REST API
-│   └── audio/           Native-speaker recordings (created on first upload)
+│   ├── app.js           Screen logic, recording, sounds, reviewer PIN; calls the REST API
+│   ├── qr.js            Small QR code generator (no outside service)
+│   ├── icons/           Favicon, phone icon and the WhatsApp preview picture
+│   └── audio/           Native-speaker recordings (not uploaded to GitHub)
 ├── .vscode/             F5 start button, tasks, interpreter and test settings
-├── requirements.txt     Python packages
+├── requirements.txt     Python packages (exact versions)
 ├── run.bat / run.sh     One-click start (Windows / macOS-Linux)
+├── DEPLOY.md            Put the app online on PythonAnywhere (free)
 ├── DEMO.md              Demo script and viva questions
 └── README.md
 ```
@@ -126,6 +142,14 @@ python app.py
 The database file `lonbridge.db` is created automatically. Delete it to start again with fresh
 sample data (recordings in `static/audio/` are kept).
 
+`run.bat`, `run.sh` and VS Code set `LONBRIDGE_DEBUG=1`, which turns on Flask's debug mode (automatic
+reload, detailed errors). Without it, debug mode is off; that is how it runs online.
+
+### Put it online
+
+See **[DEPLOY.md](DEPLOY.md)**: click-by-click steps for a free PythonAnywhere site at
+`https://YOURNAME.pythonanywhere.com`.
+
 ## Adding words (edit `data/words.csv`)
 
 Open `data/words.csv` in VS Code or Excel and add one row per word:
@@ -156,10 +180,15 @@ changed). Lines starting with `#` are comments. If you save from Excel, keep the
 5. Click **Submit for review**. The word and its recording are saved as *pending*.
 6. The elder can press **▶** in the review list to hear it, then **Approve**.
 
+Uploading the recording needs the reviewer PIN (step 5 asks for it). Without the PIN the word is
+still saved, only without the recording. Uploads are limited to **1 MB** and must really be audio
+(WebM, Ogg, MP4/M4A, WAV or MP3: the server checks the first bytes of the file, not only its name).
+
 The file is saved as `static/audio/<roman>.webm` (`.m4a` on Safari) and its path is stored in
 `words.audio_file`. Translate and Learn then play it with a green **Native recording** badge.
-Recording works on `http://127.0.0.1:5000` in Chrome, Edge and Firefox (browsers only allow the
-microphone on `localhost` or HTTPS).
+Recording works on `http://127.0.0.1:5000` and on the online `https://` link in Chrome, Edge,
+Firefox and Safari (browsers only allow the microphone on `localhost` or HTTPS). The browser asks
+for permission the first time. Recordings are personal data, so `.gitignore` keeps them off GitHub.
 
 ## REST API
 
@@ -170,13 +199,16 @@ microphone on `localhost` or HTTPS).
 | GET | `/api/lessons/<id>` | Words in a lesson |
 | GET | `/api/word-of-the-day` | Random approved word |
 | POST | `/api/words` | Add a word (pending review) |
-| POST | `/api/words/<id>/approve` | Reviewer approves a word |
+| POST | `/api/words/<id>/approve` | Reviewer approves a word 🔒 |
 | POST | `/api/progress` | Save learner progress |
 | GET | `/api/lessons` | All lessons with approved/pending word counts *(added)* |
 | GET | `/api/words?status=pending` | Words waiting for review *(added)* |
-| POST | `/api/words/approve-all` | Approve all pending words in a category, body `{"category": "numbers"}` *(added)* |
-| POST | `/api/words/<id>/audio` | Upload a recording (form field `audio`, max 2 MB) *(added)* |
+| POST | `/api/words/approve-all` | Approve all pending words in a category, body `{"category": "numbers"}` 🔒 *(added)* |
+| POST | `/api/words/<id>/audio` | Upload a recording (form field `audio`, max 1 MB, audio only) 🔒 *(added)* |
+| POST | `/api/reviewer/check` | Check a reviewer PIN 🔒 *(added)* |
 | GET | `/api/progress/<user_id>` | Words known and lessons done *(added)* |
+
+🔒 = needs the header `X-Reviewer-PIN: <PIN>`. Missing → 401, wrong → 403, 5 wrong in 10 minutes → 429.
 
 Word results include `audio_url`: the address of the recording, or `null` if none exists yet.
 
@@ -200,6 +232,8 @@ python -m pytest -v
 | 4 | "Thank you!" from the dictionary | 10 | Lesson list (Greetings = lesson 1) |
 | 5 | "computer" → not found | 11 | Audio upload saves the file and its path |
 | 6 | "mother" hidden until approved | 12 | Approve all in a category |
+| 13 | Reviewer PIN: 401 / 403 / 200, lock after 5 wrong | 14 | Uploads: PIN, real audio only, max 1 MB |
+| 15 | Paths absolute, debug mode off by default | | |
 
 Tests 1–8 are Table 6.1 of the report. Tests use a temporary database and audio folder, so your
 real data is never changed.
@@ -213,7 +247,8 @@ real data is never changed.
   words yet. Without a recording, the browser's TTS reads the Roman spelling (labelled "TTS fallback").
 - **Transliteration is rule-based:** common spellings work; irregular words and long vowels
   (e.g. ꯑꯃꯥ) may need manual entry.
-- **No login:** anyone can approve words or upload recordings. Real use needs accounts and roles.
+- **One shared PIN, no accounts:** all reviewers share one PIN, and all visitors share the same
+  "Demo Learner" progress. Real use needs personal accounts and roles.
 - **Weekly chart** is stored in the browser (the database has no dates yet).
 
 ## Future scope

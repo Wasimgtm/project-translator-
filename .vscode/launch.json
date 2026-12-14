@@ -13,6 +13,8 @@
             "console": "integratedTerminal",
             "jinja": true,
             "justMyCode": true,
+            // Debug mode only on your own laptop (never online)
+            "env": { "LONBRIDGE_DEBUG": "1" },
             // Use the project's virtual environment
             "windows": { "python": "${workspaceFolder}/venv/Scripts/python.exe" },
             "osx":     { "python": "${workspaceFolder}/venv/bin/python" },

@@ -39,7 +39,8 @@ if errorlevel 1 (
 REM 4. Open the browser after 3 seconds, while the server starts
 start "" /b cmd /c "ping -n 4 127.0.0.1 >nul & start http://127.0.0.1:5000"
 
-REM 5. Start the app
+REM 5. Start the app (debug mode only here, on your own laptop)
+set LONBRIDGE_DEBUG=1
 echo.
 echo  LonBridge is running at http://127.0.0.1:5000
 echo  Close this window (or press Ctrl+C) to stop it.

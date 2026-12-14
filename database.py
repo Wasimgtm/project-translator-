@@ -16,11 +16,15 @@ from pathlib import Path
 
 from translit import transliterate
 
-# The database file lives next to this script.
-DB_PATH = Path(__file__).with_name("lonbridge.db")
+# All paths are absolute, based on the folder of this file, so they work on a
+# server whatever the current folder is.
+BASE_DIR = Path(__file__).resolve().parent
+
+# The database file lives next to this script. It is created automatically.
+DB_PATH = BASE_DIR / "lonbridge.db"
 
 # Word list (sample data, must be verified by native speakers).
-WORDS_CSV = Path(__file__).with_name("data") / "words.csv"
+WORDS_CSV = BASE_DIR / "data" / "words.csv"
 
 # One lesson per category, in this order. "Greetings" stays lesson 1.
 LESSONS = [

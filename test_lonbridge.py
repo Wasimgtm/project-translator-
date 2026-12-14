@@ -1,7 +1,8 @@
 """test_lonbridge.py - unit tests.
 
 TC1-TC8 match Table 6.1 of the report. TC9-TC12 test the word list CSV,
-lessons, audio recordings and "approve all".
+lessons, audio recordings and "approve all". TC13-TC15 test the safety
+features for the online version (reviewer PIN, audio checks, paths, debug).
 
 Run:  python -m pytest -v
 """
@@ -9,6 +10,7 @@ import io
 
 import pytest
 
+import app as app_module
 import database
 from app import app
 from translit import roman_to_mayek, mayek_to_roman, transliterate
@@ -41,10 +43,16 @@ def test_round_trip():
 # Test client with a TEMPORARY database, so the real lonbridge.db is untouched
 # ---------------------------------------------------------------------------
 
+PIN = "4321"                              # test reviewer PIN
+REVIEWER = {"X-Reviewer-PIN": PIN}        # header sent by reviewers
+
+
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(database, "DB_PATH", tmp_path / "test.db")
     monkeypatch.setitem(app.config, "AUDIO_DIR", tmp_path / "audio")   # not static/audio
+    monkeypatch.setenv("REVIEWER_PIN", PIN)
+    app_module._wrong_pins.clear()                                     # fresh PIN lock
     app.config["TESTING"] = True
     return app.test_client()
 
@@ -71,7 +79,7 @@ def test_pending_word_hidden_until_approved(client):
 
     pending = client.get("/api/words?status=pending").get_json()
     mother_id = next(w["id"] for w in pending if w["english"] == "mother")
-    assert client.post(f"/api/words/{mother_id}/approve").status_code == 200
+    assert client.post(f"/api/words/{mother_id}/approve", headers=REVIEWER).status_code == 200
 
     assert client.get("/api/translate?q=mother").get_json()["roman"] == "ima"
 
@@ -134,7 +142,7 @@ def test_audio_upload(client):
     """TC11: uploading a recording saves the file and stores its path;
     translate then returns the recording's URL."""
     fake = b"\x1aE\xdf\xa3 fake webm audio"
-    r = client.post("/api/words/1/audio", content_type="multipart/form-data",
+    r = client.post("/api/words/1/audio", content_type="multipart/form-data", headers=REVIEWER,
                     data={"audio": (io.BytesIO(fake), "recording.webm", "audio/webm")})
     assert r.status_code == 200
     body = r.get_json()
@@ -148,17 +156,62 @@ def test_audio_upload(client):
     assert t["audio_url"].startswith("/static/audio/khurumjari.webm")
 
     # Bad requests: unknown word, no file
-    assert client.post("/api/words/9999/audio", content_type="multipart/form-data",
+    assert client.post("/api/words/9999/audio", content_type="multipart/form-data", headers=REVIEWER,
                        data={"audio": (io.BytesIO(fake), "r.webm", "audio/webm")}).status_code == 404
-    assert client.post("/api/words/1/audio").status_code == 400
+    assert client.post("/api/words/1/audio", headers=REVIEWER).status_code == 400
 
 
 def test_approve_all_in_category(client):
     """TC12: "Approve all" approves every pending word of one category only."""
-    r = client.post("/api/words/approve-all", json={"category": "numbers"}).get_json()
+    r = client.post("/api/words/approve-all", json={"category": "numbers"}, headers=REVIEWER).get_json()
     assert r["approved"] == 10
     assert client.get("/api/translate?q=five").get_json()["roman"] == "manga"
     assert client.get("/api/translate?q=fish").get_json()["source"] == "not found"   # food: still pending
     numbers = next(l for l in client.get("/api/lessons").get_json() if l["title"] == "Numbers")
     assert numbers["words"] == 10 and numbers["pending"] == 0
-    assert client.post("/api/words/approve-all", json={}).status_code == 400
+    assert client.post("/api/words/approve-all", json={}, headers=REVIEWER).status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# TC13-TC15: safety for the online version
+# ---------------------------------------------------------------------------
+
+def test_reviewer_pin_required(client):
+    """TC13: approving needs the reviewer PIN; everyone can still add words.
+    After 5 wrong PINs the address is locked for 10 minutes."""
+    assert client.post("/api/words", json={"english": "cat", "roman": "houdong"}).status_code == 201
+    assert client.post("/api/words/4/approve").status_code == 401                       # no PIN
+    assert client.post("/api/words/4/approve", headers={"X-Reviewer-PIN": "0000"}).status_code == 403
+    assert client.post("/api/words/approve-all", json={"category": "food"}).status_code == 401
+    assert client.post("/api/reviewer/check", headers=REVIEWER).status_code == 200
+    assert client.post("/api/words/4/approve", headers=REVIEWER).status_code == 200
+
+    for _ in range(5):                                                                  # guessing
+        client.post("/api/reviewer/check", headers={"X-Reviewer-PIN": "9999"})
+    assert client.post("/api/reviewer/check", headers=REVIEWER).status_code == 429       # locked
+
+
+def test_audio_upload_only_real_audio(client):
+    """TC14: uploads need the PIN, must really be audio, and at most 1 MB."""
+    webm = b"\x1aE\xdf\xa3" + b"\0" * 100
+    def upload(data, mimetype="audio/webm", headers=REVIEWER):
+        return client.post("/api/words/1/audio", content_type="multipart/form-data", headers=headers,
+                           data={"audio": (io.BytesIO(data), "r.webm", mimetype)}).status_code
+
+    assert upload(webm, headers={}) == 401                                  # no PIN
+    assert upload(b"<script>alert(1)</script>", "audio/webm") == 400        # not audio inside
+    assert upload(webm, "text/html") == 400                                 # wrong type
+    assert upload(b"\x1aE\xdf\xa3" + b"\0" * (1024 * 1024 + 1)) == 413      # over 1 MB
+    assert upload(b"OggS" + b"\0" * 50, "audio/ogg") == 200                 # Ogg is fine
+    assert (app.config["AUDIO_DIR"] / "khurumjari.ogg").is_file()
+
+
+def test_paths_are_absolute_and_debug_off():
+    """TC15: file paths do not depend on the current folder, and debug mode is off
+    unless LONBRIDGE_DEBUG=1 is set (only on the developer's laptop)."""
+    from pathlib import Path
+    here = Path(__file__).resolve().parent
+    assert database.DB_PATH.is_absolute() and database.DB_PATH.parent == here
+    assert database.WORDS_CSV.is_absolute() and database.WORDS_CSV.is_file()
+    assert Path(app.static_folder).is_absolute() and Path(app.template_folder).is_absolute()
+    assert app.debug is False

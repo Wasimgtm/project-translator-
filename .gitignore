@@ -9,3 +9,8 @@ __pycache__/
 
 # pytest's cache folder
 .pytest_cache/
+
+# Voice recordings are people's personal data: keep them off GitHub
+# (the empty .gitkeep file keeps the folder itself)
+static/audio/*
+!static/audio/.gitkeep

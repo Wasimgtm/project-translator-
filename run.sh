@@ -32,7 +32,8 @@ URL="http://127.0.0.1:5000"
   elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$URL" # Linux
   fi ) >/dev/null 2>&1 &
 
-# 5. Start the app
+# 5. Start the app (debug mode only here, on your own laptop)
+export LONBRIDGE_DEBUG=1
 echo
 echo "  LonBridge is running at $URL"
 echo "  Press Ctrl+C to stop it."

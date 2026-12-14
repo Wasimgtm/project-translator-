@@ -8,7 +8,7 @@
             "command": "${workspaceFolder}/venv/bin/python",
             "windows": { "command": "${workspaceFolder}/venv/Scripts/python.exe" },
             "args": ["app.py"],
-            "options": { "cwd": "${workspaceFolder}" },
+            "options": { "cwd": "${workspaceFolder}", "env": { "LONBRIDGE_DEBUG": "1" } },
             "presentation": { "reveal": "always", "panel": "dedicated" },
             "problemMatcher": []
         },

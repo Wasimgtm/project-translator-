@@ -3,9 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LonBridge</title>
-  <!-- Small tab icon drawn inline (coral circle with "L"), so no extra file is needed -->
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23E0643C'/%3E%3Ctext x='16' y='22' font-size='18' font-family='sans-serif' font-weight='bold' fill='white' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E">
+  <title>LonBridge · English ↔ Meiteilon translator</title>
+  <meta name="description" content="Translate English to Meiteilon (Manipuri) in Meetei Mayek and Roman script, learn with flashcards, and add words for elder review.">
+  <meta name="theme-color" content="#E0643C">
+
+  <!-- Link preview on WhatsApp, Telegram, Facebook (Open Graph tags).
+       The picture address must be a full https:// link, so it is built by Flask. -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="LonBridge">
+  <meta property="og:title" content="LonBridge · English ↔ Meiteilon translator">
+  <meta property="og:description" content="Translate to Meiteilon in Meetei Mayek ꯃꯩꯇꯩ ꯃꯌꯦꯛ, learn with flashcards and help grow the word bank.">
+  <meta property="og:url" content="{{ request.url_root }}">
+  <meta property="og:image" content="{{ url_for('static', filename='icons/og-image.png', _external=True) }}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="LonBridge logo with the word Khurumjari in Meetei Mayek">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <!-- Tab icon and phone home-screen icon -->
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='icons/favicon-32.png') }}">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icons/favicon.svg') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
 
   <!-- Noto Sans Meetei Mayek from Google Fonts, so the script shows on any laptop.
        Loaded without blocking (media="print" then "all"), so the app still starts
@@ -24,7 +42,10 @@
 
   <header class="topbar">
     <span class="logo">Lon<span>Bridge</span></span>
-    <span class="tag">Meiteilon</span>
+    <span class="topbar-right">
+      <span class="tag">Meiteilon</span>
+      <button class="about-btn" type="button" data-go="about" aria-label="About LonBridge" title="About">ⓘ</button>
+    </span>
   </header>
 
   <main class="content" id="content">
@@ -171,7 +192,7 @@
         <!-- Record a pronunciation (up to 5 seconds) with the microphone -->
         <div class="record">
           <button class="btn rec" type="button" id="recBtn">🎤 Record pronunciation</button>
-          <p class="small muted" id="recStatus">Optional · up to 5 seconds · uploaded with the word</p>
+          <p class="small muted" id="recStatus">Optional · up to 5 seconds · uploading needs the reviewer PIN</p>
           <div class="rec-play" id="recPlayRow" hidden>
             <audio id="recPlayback" controls></audio>
             <button class="link-btn" type="button" id="recClear">Remove</button>
@@ -186,7 +207,7 @@
         <h2>Elder Reviewer</h2>
         <span class="badge pending" id="pendingCount">0 pending</span>
       </div>
-      <p class="muted small">Grouped by category. Press ▶ to hear a recording.</p>
+      <p class="muted small">Grouped by category. Press ▶ to hear a recording. 🔒 Approving needs the reviewer PIN.</p>
       <div id="pendingList"></div>
     </section>
 
@@ -205,6 +226,45 @@
       </div>
     </section>
 
+    <!-- ===================== 6. ABOUT (share page) ===================== -->
+    <section class="screen" id="about">
+      <h2>About LonBridge</h2>
+      <div class="card">
+        <p class="about-name">Lon<span>Bridge</span></p>
+        <p>An English ↔ Meiteilon translator and learning app in Meetei Mayek and Roman script, with words checked by native-speaker elders.</p>
+      </div>
+
+      <div class="card">
+        <p class="small label-dark">Made by</p>
+        <p><b>MD Wasim Khan</b><br><span class="muted small">MCA III Sem · IGNTU Regional Campus Manipur (IGNTU-RCM)</span></p>
+        <p class="small label-dark">Supervisor</p>
+        <p><b>Prof. Sanjoy Das</b></p>
+      </div>
+
+      <div class="card">
+        <p><b>How to use</b></p>
+        <ol class="how-to">
+          <li><b>Translate:</b> type an English word such as <i>thank you</i>.</li>
+          <li><b>⇄ button:</b> switch to Roman ↔ Meetei Mayek letters.</li>
+          <li><b>Learn:</b> pick a lesson, tap the card to flip it, press <i>Got it</i>.</li>
+          <li><b>🔊:</b> hear a word (native recording, or the browser's voice).</li>
+          <li><b>Contribute:</b> add a missing word. An elder reviewer approves it with a PIN.</li>
+          <li><b>Progress:</b> see how many words you know.</li>
+        </ol>
+      </div>
+
+      <div class="card center">
+        <p><b>Scan to open on your phone</b></p>
+        <div class="qr" id="qrBox" aria-live="polite"></div>
+        <p class="small mono" id="qrLink"></p>
+        <p class="small muted" id="qrNote" hidden>This is a local address: it only works on this computer. Open the online link to share it.</p>
+        <button class="btn green" type="button" id="copyLinkBtn">Copy link</button>
+      </div>
+
+      <p class="center small"><a href="{{ github_url }}" target="_blank" rel="noopener">Source code on GitHub ↗</a></p>
+      <p class="center small muted">Sample words must be verified by native Meiteilon speakers.</p>
+    </section>
+
     <footer class="footer">LonBridge · MD Wasim Khan · MCA-305 · IGNTU-RCM</footer>
   </main>
 
@@ -219,8 +279,23 @@
 
   <!-- Small pop-up message -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Reviewer PIN box (opened by app.js before approving or uploading) -->
+  <dialog class="pin-dialog" id="pinDialog">
+    <form>
+      <p><b>🔒 Reviewer PIN</b></p>
+      <p class="small muted" id="pinMsg"></p>
+      <input id="pinInput" type="password" inputmode="numeric" autocomplete="off"
+             maxlength="32" aria-label="Reviewer PIN" placeholder="PIN">
+      <div class="row">
+        <button class="btn grey" type="button" id="pinCancel">Cancel</button>
+        <button class="btn green" type="submit">OK</button>
+      </div>
+    </form>
+  </dialog>
 </div>
 
+<script src="{{ url_for('static', filename='qr.js') }}"></script>
 <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>

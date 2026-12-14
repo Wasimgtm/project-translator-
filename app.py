@@ -1,7 +1,14 @@
 """app.py - LonBridge REST API (Flask prototype).
 
-Run:   python app.py        (or press F5 in VS Code: "▶ Start LonBridge")
-Open:  http://127.0.0.1:5000
+Run locally:  python app.py   (or press F5 in VS Code: "▶ Start LonBridge")
+Open:         http://127.0.0.1:5000
+Online:       served by wsgi.py (see DEPLOY.md)
+
+Settings (environment variables):
+  LONBRIDGE_DEBUG=1    debug mode, ONLY on your own laptop (run.bat, run.sh and
+                       VS Code set it). Never on a public server.
+  REVIEWER_PIN=...     PIN for approving words and uploading recordings
+                       (default "1234" for local use; set a real PIN online)
 
 Endpoints (Table 5.3 of the report):
   GET  /api/translate?q=               Translate English to Meiteilon
@@ -9,34 +16,53 @@ Endpoints (Table 5.3 of the report):
   GET  /api/lessons/<id>               Words in a lesson
   GET  /api/word-of-the-day            Random approved word
   POST /api/words                      Add a word (pending review)
-  POST /api/words/<id>/approve         Reviewer approves a word
+  POST /api/words/<id>/approve         Reviewer approves a word        [PIN]
   POST /api/progress                   Save learner progress
 
 Added for the web UI:
   GET  /api/words?status=pending       Words waiting for review
   GET  /api/progress/<user_id>         Words a learner knows, lessons done
   GET  /api/lessons                    All lessons with word counts
-  POST /api/words/approve-all          Approve every pending word in a category
-  POST /api/words/<id>/audio           Upload a native-speaker recording
+  POST /api/words/approve-all          Approve all pending words in a category  [PIN]
+  POST /api/words/<id>/audio           Upload a native-speaker recording        [PIN]
+  POST /api/reviewer/check             Check a reviewer PIN                     [PIN]
 """
+import functools
+import hmac
+import os
+import time
 from pathlib import Path
 
 from flask import Flask, jsonify, request, render_template, g
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 import database
 from translator import Translator
 from translit import transliterate, mayek_to_roman
 
-app = Flask(__name__)
+# All paths are based on the folder of this file, so the app works the same
+# on a laptop and on a server, whatever the current folder is.
+BASE_DIR = Path(__file__).resolve().parent
+
+app = Flask(__name__,
+            static_folder=str(BASE_DIR / "static"),
+            template_folder=str(BASE_DIR / "templates"))
 app.json.ensure_ascii = False   # show Meetei Mayek letters as-is, not \uXXXX
 
-# Recordings are saved in static/audio/ and limited to 2 MB per upload.
-app.config["AUDIO_DIR"] = Path(app.static_folder) / "audio"
-app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
+# Online, the app runs behind PythonAnywhere's proxy. ProxyFix lets Flask see
+# the visitor's real IP address and the real https:// address of the site.
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
+# Recordings are saved in static/audio/ and limited to 1 MB per upload.
+app.config["AUDIO_DIR"] = BASE_DIR / "static" / "audio"
+app.config["MAX_CONTENT_LENGTH"] = 1 * 1024 * 1024
+
+GITHUB_URL = "https://github.com/Wasimgtm/project-translator-"
 
 
 # ---------------------------------------------------------------------------
-# Database connection: one per request, closed automatically afterwards
+# Database connection: one per request, closed automatically afterwards.
+# The database file and its tables are created automatically if missing.
 # ---------------------------------------------------------------------------
 def db():
     if "con" not in g:
@@ -58,9 +84,58 @@ def error(message, code=400):
 
 @app.errorhandler(413)
 def too_large(_e):
-    return error("recording is too large (max 2 MB)", 413)
+    return error("recording is too large (max 1 MB)", 413)
 
 
+# ---------------------------------------------------------------------------
+# Reviewer PIN
+# Everyone can translate, learn and add words. Approving words and uploading
+# recordings need the reviewer PIN, sent in the "X-Reviewer-PIN" header.
+# After 5 wrong PINs from one address, that address must wait 10 minutes,
+# so the PIN cannot be guessed by trying every number.
+# ---------------------------------------------------------------------------
+MAX_WRONG_PINS = 5
+LOCK_SECONDS = 10 * 60
+_wrong_pins = {}            # visitor IP -> times of recent wrong PINs
+
+
+def reviewer_pin():
+    return os.environ.get("REVIEWER_PIN", "1234")
+
+
+def reviewer_only(view):
+    """Decorator: the request must carry the correct reviewer PIN."""
+    @functools.wraps(view)
+    def wrapper(*args, **kwargs):
+        ip = request.remote_addr or "unknown"
+        now = time.time()
+        recent = [t for t in _wrong_pins.get(ip, []) if now - t < LOCK_SECONDS]
+        if len(recent) >= MAX_WRONG_PINS:
+            return error("too many wrong PINs, try again in 10 minutes", 429)
+
+        pin = request.headers.get("X-Reviewer-PIN", "")
+        if not pin:
+            return error("reviewer PIN required", 401)
+        # compare_digest takes the same time for right and wrong PINs
+        if not hmac.compare_digest(pin.encode(), reviewer_pin().encode()):
+            _wrong_pins[ip] = recent + [now]
+            return error("wrong reviewer PIN", 403)
+
+        _wrong_pins.pop(ip, None)
+        return view(*args, **kwargs)
+    return wrapper
+
+
+@app.post("/api/reviewer/check")
+@reviewer_only
+def reviewer_check():
+    """Lets the web page check a PIN before using it."""
+    return jsonify({"ok": True})
+
+
+# ---------------------------------------------------------------------------
+# Audio helpers
+# ---------------------------------------------------------------------------
 def audio_url(audio_file):
     """Web address of a recording, or None if the file does not exist yet.
     (Seed words store a planned path such as audio/ima.mp3 before anyone
@@ -81,12 +156,28 @@ def with_audio(row):
     return d
 
 
+def audio_extension(data: bytes):
+    """Check the first bytes of a file ("magic number") to make sure it is
+    really audio, whatever its name says. Returns the file extension, or None."""
+    if data[:4] == b"\x1aE\xdf\xa3":
+        return ".webm"                                   # Chrome, Edge, Firefox
+    if data[:4] == b"OggS":
+        return ".ogg"
+    if data[4:8] == b"ftyp":
+        return ".m4a"                                    # Safari (MP4 audio)
+    if data[:4] == b"RIFF" and data[8:12] == b"WAVE":
+        return ".wav"
+    if data[:3] == b"ID3" or (len(data) > 1 and data[0] == 0xFF and data[1] & 0xE0 == 0xE0):
+        return ".mp3"
+    return None
+
+
 # ---------------------------------------------------------------------------
 # Web page
 # ---------------------------------------------------------------------------
 @app.route("/")
 def home():
-    return render_template("index.html")
+    return render_template("index.html", github_url=GITHUB_URL)
 
 
 # ---------------------------------------------------------------------------
@@ -161,13 +252,16 @@ def contribute():
     for key in ("english", "roman"):
         if not str(data.get(key, "")).strip():
             return error(f"'{key}' is required")
-    roman = data["roman"].strip().lower()
+    english = str(data["english"]).strip().lower()
+    roman = str(data["roman"]).strip().lower()
+    if len(english) > 100 or len(roman) > 100:
+        return error("words must be at most 100 characters")
     cur = db().execute(
         "INSERT INTO words (english, roman, mayek, category, dialect, status)"
         " VALUES (?, ?, ?, ?, ?, 'pending')",
-        (data["english"].strip().lower(), roman, transliterate(roman),
-         (data.get("category") or "general").strip().lower(),
-         (data.get("dialect") or "Imphal (standard)").strip()))
+        (english, roman, transliterate(roman),
+         str(data.get("category") or "general").strip().lower()[:40],
+         str(data.get("dialect") or "Imphal (standard)").strip()[:60]))
     database.link_lesson_words(db())      # e.g. category 'food' joins lesson 'Food'
     db().commit()
     return jsonify({"id": cur.lastrowid, "status": "pending"}), 201
@@ -187,6 +281,7 @@ def list_words():
 
 
 @app.post("/api/words/<int:word_id>/approve")
+@reviewer_only
 def approve(word_id):
     cur = db().execute("UPDATE words SET status = 'approved' WHERE id = ?", (word_id,))
     db().commit()
@@ -196,6 +291,7 @@ def approve(word_id):
 
 
 @app.post("/api/words/approve-all")
+@reviewer_only
 def approve_all():
     """Approve every pending word in one category, e.g. {"category": "numbers"}."""
     data = request.get_json(silent=True) or {}
@@ -209,6 +305,7 @@ def approve_all():
 
 
 @app.post("/api/words/<int:word_id>/audio")
+@reviewer_only
 def upload_audio(word_id):
     """Save a native-speaker recording as static/audio/<roman>.webm
     and store its path in words.audio_file."""
@@ -220,15 +317,15 @@ def upload_audio(word_id):
     if f is None:
         return error("an 'audio' file is required")
     if not (f.mimetype or "").startswith("audio/"):
-        return error("the file must be audio")
+        return error("only audio files are allowed")
     data = f.read()
     if not data:
         return error("the recording is empty")
+    ext = audio_extension(data)
+    if ext is None:
+        return error("only audio files are allowed (WebM, Ogg, MP4/M4A, WAV or MP3)")
 
-    # Browsers record WebM (Chrome, Edge, Firefox) or MP4 (Safari).
-    ext = ".m4a" if "mp4" in f.mimetype else ".ogg" if "ogg" in f.mimetype else ".webm"
     name = (database.audio_name(row["roman"]) or f"word-{word_id}") + ext
-
     folder = Path(app.config["AUDIO_DIR"])
     folder.mkdir(parents=True, exist_ok=True)
     (folder / name).write_bytes(data)
@@ -247,12 +344,15 @@ def progress():
     d = request.get_json(silent=True) or {}
     if "user_id" not in d or "word_id" not in d:
         return error("'user_id' and 'word_id' are required")
-    db().execute("INSERT OR REPLACE INTO progress VALUES (?, ?, ?)",
-                 (d["user_id"], d["word_id"], int(d.get("known", 1))))
+    try:
+        user_id, word_id, known = int(d["user_id"]), int(d["word_id"]), int(d.get("known", 1))
+    except (TypeError, ValueError):
+        return error("'user_id', 'word_id' and 'known' must be numbers")
+    db().execute("INSERT OR REPLACE INTO progress VALUES (?, ?, ?)", (user_id, word_id, known))
     db().commit()
     n = db().execute("SELECT COUNT(*) FROM progress WHERE user_id = ? AND known = 1",
-                     (d["user_id"],)).fetchone()[0]
-    return jsonify({"user_id": d["user_id"], "words_known": n})
+                     (user_id,)).fetchone()[0]
+    return jsonify({"user_id": user_id, "words_known": n})
 
 
 @app.get("/api/progress/<int:user_id>")
@@ -277,4 +377,6 @@ def get_progress(user_id):
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    database.init_db().close()                       # create the database on first start
+    debug = os.environ.get("LONBRIDGE_DEBUG") == "1"  # only on your own laptop
+    app.run(debug=debug)

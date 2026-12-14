@@ -17,15 +17,76 @@ async function getJSON(url) {
   return data;
 }
 
-async function postJSON(url, body = {}) {
+async function postJSON(url, body = {}, headers = {}) {
   const res = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || res.statusText);
   return data;
+}
+
+// ---------------------------------------------------------------------------
+// Reviewer PIN. Approving words and uploading recordings need the PIN.
+// It is asked once, checked by the server, and kept only until this tab
+// is closed (sessionStorage). Everybody else can still translate, learn
+// and add words.
+// ---------------------------------------------------------------------------
+const PIN_KEY = "lonbridge-pin";
+
+// Show the PIN box and wait. Returns the typed PIN, or null for "Cancel".
+function askPin(message) {
+  return new Promise((resolve) => {
+    const dlg = $("pinDialog");
+    $("pinMsg").textContent = message;
+    $("pinInput").value = "";
+    dlg.returnValue = "";                    // Esc key or Cancel = no PIN
+    dlg.showModal();
+    $("pinInput").focus();
+    dlg.onclose = () => resolve(dlg.returnValue === "ok" ? $("pinInput").value.trim() : null);
+  });
+}
+
+$("pinCancel").addEventListener("click", () => $("pinDialog").close("cancel"));
+// OK button or Enter key = submit the PIN
+$("pinDialog").querySelector("form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  $("pinDialog").close("ok");
+});
+
+// Returns a working PIN (asks for it if needed) or throws an Error.
+async function getPin() {
+  const saved = sessionStorage.getItem(PIN_KEY);
+  if (saved) return saved;
+  let message = "Only elder reviewers can do this. Enter the reviewer PIN.";
+  for (;;) {
+    const pin = await askPin(message);
+    if (!pin) throw new Error("Reviewer PIN needed.");
+    const res = await fetch("/api/reviewer/check", {
+      method: "POST", headers: { "X-Reviewer-PIN": pin } });
+    if (res.ok) {
+      sessionStorage.setItem(PIN_KEY, pin);
+      toast("Reviewer PIN accepted.");
+      return pin;
+    }
+    const data = await res.json();
+    if (res.status === 429) throw new Error(data.error);    // too many wrong tries
+    message = "Wrong PIN. Please try again.";
+  }
+}
+
+// Run fn(headers) with the reviewer PIN header. If the server refuses the
+// saved PIN (it was changed), forget it so the next try asks again.
+async function asReviewer(fn) {
+  const pin = await getPin();
+  try {
+    return await fn({ "X-Reviewer-PIN": pin });
+  } catch (e) {
+    if (/PIN/i.test(e.message)) sessionStorage.removeItem(PIN_KEY);
+    throw e;
+  }
 }
 
 // Message under a form (green = ok, red = error).
@@ -115,6 +176,7 @@ const loaders = {
   learn: loadLearn,
   contribute: loadPending,
   progress: loadProgress,
+  about: loadAbout,
 };
 
 function show(name) {
@@ -437,7 +499,7 @@ $("fRoman").addEventListener("input", () => {
 
 // --- Record a pronunciation with the microphone (MediaRecorder) ------------
 const MAX_REC_MS = 5000;           // record at most 5 seconds
-const REC_HINT = "Optional · up to 5 seconds · uploaded with the word";
+const REC_HINT = "Optional · up to 5 seconds · uploading needs the reviewer PIN";
 let recorder = null;
 let recBlob = null;                // the finished recording
 let recStopTimer, recTick;
@@ -501,10 +563,12 @@ async function uploadRecording(id, blob) {
   const ext = blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm";
   const form = new FormData();
   form.append("audio", blob, `recording.${ext}`);
-  const res = await fetch(`/api/words/${id}/audio`, { method: "POST", body: form });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || res.statusText);
-  return data;
+  return asReviewer(async (headers) => {
+    const res = await fetch(`/api/words/${id}/audio`, { method: "POST", body: form, headers });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.statusText);
+    return data;
+  });
 }
 
 // Submit a new word -> saved as "pending" (and its recording, if any).
@@ -580,7 +644,7 @@ async function loadPending() {
 async function approveCategory(category, btn) {
   btn.disabled = true;
   try {
-    const r = await postJSON("/api/words/approve-all", { category });
+    const r = await asReviewer((h) => postJSON("/api/words/approve-all", { category }, h));
     toast(`${r.approved} “${category}” word${r.approved === 1 ? "" : "s"} approved.`);
     loadPending();
   } catch (e) {
@@ -617,7 +681,7 @@ function pendingRow(w) {
 
     btn.disabled = true;
     try {
-      await postJSON(`/api/words/${w.id}/approve`);
+      await asReviewer((h) => postJSON(`/api/words/${w.id}/approve`, {}, h));
       approved = true;
       toast(`“${w.english}” approved. Learners can see it now.`);
       btn.textContent = "Try it ›";
@@ -681,6 +745,33 @@ async function loadProgress() {
     chart.append(day);
   }
 }
+
+// ---------------------------------------------------------------------------
+// 6. ABOUT: QR code of this site's own address (made in the browser by qr.js)
+// ---------------------------------------------------------------------------
+const siteLink = () => location.origin + "/";
+
+function loadAbout() {
+  const link = siteLink();
+  $("qrLink").textContent = link;
+  try {
+    $("qrBox").innerHTML = QR.svg(link);     // SVG text made by qr.js, no user input
+  } catch (e) {
+    $("qrBox").textContent = e.message;
+  }
+  // 127.0.0.1 / localhost only work on this computer, so say so.
+  const local = /^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(location.hostname);
+  $("qrNote").hidden = !local;
+}
+
+$("copyLinkBtn").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(siteLink());
+    toast("Link copied. Paste it in WhatsApp!");
+  } catch {
+    toast(siteLink());                       // clipboard blocked: show it instead
+  }
+});
 
 // ---------------------------------------------------------------------------
 // Start-up
