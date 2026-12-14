@@ -6,7 +6,7 @@ const LESSON_ID = 1;          // "Greetings"
 const $ = (id) => document.getElementById(id);
 
 // ---------------------------------------------------------------------------
-// API helpers: send a request and return the JSON reply.
+// API helpers: send a request and return the JSON reply (or throw an error).
 // ---------------------------------------------------------------------------
 async function getJSON(url) {
   const res = await fetch(url);
@@ -26,18 +26,29 @@ async function postJSON(url, body = {}) {
   return data;
 }
 
-// Show a message under a form (green = ok, red = error).
+// Message under a form (green = ok, red = error).
 function showMsg(el, text, isError = false) {
   el.textContent = text;
   el.classList.toggle("error", isError);
 }
 
+// Small pop-up message at the bottom of the phone.
+let toastTimer;
+function toast(text) {
+  const t = $("toast");
+  t.textContent = text;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 2500);
+}
+
 // ---------------------------------------------------------------------------
-// Text-to-speech FALLBACK. There is no Meiteilon voice in browsers, so this
-// reads the Roman spelling aloud. It is NOT a native-speaker recording.
+// Text-to-speech FALLBACK. Browsers have no Meiteilon voice, so this reads
+// the Roman spelling aloud. It is NOT a native-speaker recording.
 // ---------------------------------------------------------------------------
 function speak(text) {
-  if (!text || !("speechSynthesis" in window)) return;
+  if (!text) return;
+  if (!("speechSynthesis" in window)) return toast("This browser has no speech support.");
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = "hi-IN";      // an Indian voice is closer than an English one
@@ -46,8 +57,7 @@ function speak(text) {
 }
 
 // ---------------------------------------------------------------------------
-// Navigation: show one screen, highlight its bottom-nav button,
-// and load fresh data for that screen.
+// Navigation: show one screen, highlight its nav button, load fresh data.
 // ---------------------------------------------------------------------------
 const loaders = {
   home: loadHome,
@@ -61,10 +71,11 @@ function show(name) {
     s.classList.toggle("active", s.id === name));
   document.querySelectorAll(".bottom-nav button").forEach((b) =>
     b.classList.toggle("active", b.dataset.go === name));
+  $("content").scrollTop = 0;
   if (loaders[name]) loaders[name]();
 }
 
-// Any button with data-go="screen" switches screens (nav bar and home tiles).
+// Any element with data-go="screen" switches screens (nav bar and home tiles).
 document.querySelectorAll("[data-go]").forEach((b) =>
   b.addEventListener("click", () => show(b.dataset.go)));
 
@@ -93,37 +104,83 @@ async function loadHome() {
     const known = words.filter((w) => prog.known_word_ids.includes(w.id)).length;
     const pct = words.length ? Math.round((known / words.length) * 100) : 0;
     $("lessonBar").style.width = pct + "%";
-    $("lessonText").textContent = `${known} of ${words.length} words learned`;
+    $("lessonText").textContent = `${known} / ${words.length} words`;
   } catch (e) {
     $("lessonText").textContent = e.message;
   }
 }
 
-// "Listen" tile: hear the word of the day.
-$("listenTile").addEventListener("click", () => wordOfDay && speak(wordOfDay.roman));
+$("wotdSpeak").addEventListener("click", () => wordOfDay && speak(wordOfDay.roman));
 
 // ---------------------------------------------------------------------------
-// 2. TRANSLATE
+// 2. TRANSLATE  (two modes, switched with the swap button)
+//    "translate":     English -> Meiteilon   (GET /api/translate)
+//    "transliterate": Roman <-> Meetei Mayek (GET /api/transliterate)
 // ---------------------------------------------------------------------------
+let mode = "translate";
+const MAYEK_LETTER = /[ꯀ-꯿]/;   // any Meetei Mayek character
+
+function setMode(newMode) {
+  mode = newMode;
+  const tr = mode === "translate";
+  $("modeFrom").textContent = tr ? "English" : "Roman";
+  $("modeTo").textContent = tr ? "Meiteilon" : "Meetei Mayek";
+  $("modeHint").textContent = tr
+    ? "Translate English into Meiteilon"
+    : "Type Roman (e.g. ising) or Meetei Mayek; the direction is detected for you";
+  $("q").placeholder = tr ? "Type a word, e.g. thank you" : "e.g. khurumjari or ꯏꯁꯤꯡ";
+  $("goBtn").textContent = tr ? "Translate" : "Transliterate";
+  $("swapBtn").classList.toggle("turned", !tr);
+  $("result").hidden = $("notFound").hidden = true;
+  showMsg($("translateMsg"), "");
+}
+
+$("swapBtn").addEventListener("click", () =>
+  setMode(mode === "translate" ? "transliterate" : "translate"));
+
+// Fill in the result card.
+function showResult({ mayek, roman, badge, badgeAlt, note }) {
+  $("resMayek").textContent = mayek;
+  $("resRoman").textContent = roman;
+  $("resBadge").textContent = badge;
+  $("resBadge").classList.toggle("alt", !!badgeAlt);
+  $("resInput").textContent = note;
+  $("result").hidden = false;
+}
+
 $("translateForm").addEventListener("submit", async (e) => {
   e.preventDefault();                       // stop the page reloading
   const q = $("q").value.trim();
   const msg = $("translateMsg");
-  $("result").hidden = true;
-  if (!q) return showMsg(msg, "Please type a word.", true);
+  $("result").hidden = $("notFound").hidden = true;
+  showMsg(msg, "");
+  if (!q) return showMsg(msg, "Please type something first.", true);
 
   try {
-    const r = await getJSON("/api/translate?q=" + encodeURIComponent(q));
-    if (r.mayek) {
-      $("resMayek").textContent = r.mayek;
-      $("resRoman").textContent = r.roman;
-      $("resSource").textContent = r.source;
-      $("result").hidden = false;
-      showMsg(msg, "");
+    if (mode === "translate") {
+      const r = await getJSON("/api/translate?q=" + encodeURIComponent(q));
+      if (r.mayek) {
+        showResult({ mayek: r.mayek, roman: r.roman, badge: "source: " + r.source,
+                     note: `“${r.input}”` });
+      } else {
+        // Never guess: say clearly which words are missing.
+        missingWord = (r.missing || [])[0] || q;
+        $("notFoundText").textContent =
+          `We don't have “${(r.missing || []).join(", ")}” yet. ` +
+          "Native speakers can add it, and an elder will review it.";
+        $("notFound").hidden = false;
+      }
     } else {
-      // Never guess: say clearly which words are missing.
-      showMsg(msg, "Not in the word bank yet: " + (r.missing || []).join(", ") +
-                   ". You can add it on the Contribute screen.", true);
+      // Transliterate: detect the script of the input.
+      const to = MAYEK_LETTER.test(q) ? "roman" : "mayek";
+      const r = await getJSON(`/api/transliterate?to=${to}&q=` + encodeURIComponent(q));
+      showResult({
+        mayek: to === "mayek" ? r.output : r.input,
+        roman: to === "mayek" ? r.input : r.output,
+        badge: to === "mayek" ? "Roman → Mayek" : "Mayek → Roman",
+        badgeAlt: true,
+        note: "Rule-based transliteration (spelling only, not meaning)",
+      });
     }
   } catch (err) {
     showMsg(msg, err.message, true);
@@ -132,8 +189,24 @@ $("translateForm").addEventListener("submit", async (e) => {
 
 $("resSpeak").addEventListener("click", () => speak($("resRoman").textContent));
 
+// "Add it to the word bank" -> open Contribute with the word filled in.
+let missingWord = "";
+$("addMissingBtn").addEventListener("click", () => {
+  show("contribute");
+  $("fEnglish").value = missingWord;
+  $("fRoman").focus();
+});
+
+// Open Translate and translate `text` straight away (used by "Try it").
+function translateNow(text) {
+  setMode("translate");
+  show("translate");
+  $("q").value = text;
+  $("translateForm").requestSubmit();
+}
+
 // ---------------------------------------------------------------------------
-// 3. VOCABULARY: flashcards from /api/lessons/1
+// 3. LEARN: flashcards from /api/lessons/1. Click a card to flip it.
 // ---------------------------------------------------------------------------
 let cards = [];
 let cardIndex = 0;
@@ -149,13 +222,25 @@ async function loadLesson() {
 }
 
 function showCard() {
+  $("flashcard").classList.remove("flipped");     // always start on the front
   const done = cardIndex >= cards.length;
-  $("againBtn").disabled = $("gotBtn").disabled = done;
+
+  // Progress dots
+  $("dots").textContent = "";
+  cards.forEach((_, i) => {
+    const d = document.createElement("span");
+    if (i < cardIndex) d.className = "done";
+    if (i === cardIndex) d.className = "now";
+    $("dots").append(d);
+  });
+
+  $("gotBtn").disabled = done;
+  $("againBtn").textContent = done ? "Start again" : "Again";
+
   if (done) {
-    $("cardCount").textContent = cards.length ? "Lesson complete!" : "No words yet";
-    $("fcMayek").textContent = "✓";
-    $("fcRoman").textContent = cards.length ? "Well done" : "";
-    $("fcEnglish").textContent = cards.length ? "Open Learn again to repeat." : "";
+    $("cardCount").textContent = cards.length ? "Complete!" : "";
+    $("fcMayek").textContent = cards.length ? "🎉" : "–";
+    showMsg($("learnMsg"), cards.length ? "Lesson complete. Well done!" : "No words in this lesson yet.");
     return;
   }
   const c = cards[cardIndex];
@@ -163,17 +248,32 @@ function showCard() {
   $("fcMayek").textContent = c.mayek;
   $("fcRoman").textContent = c.roman;
   $("fcEnglish").textContent = c.english;
-  showMsg($("learnMsg"), "");
 }
+
+// Flip the card on click, Enter or Space.
+function flipCard() {
+  if (cardIndex < cards.length) $("flashcard").classList.toggle("flipped");
+}
+$("flashcard").addEventListener("click", flipCard);
+$("flashcard").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flipCard(); }
+});
+
+// The speaker on the back of the card should not flip the card.
+$("fcSpeak").addEventListener("click", (e) => {
+  e.stopPropagation();
+  speak($("fcRoman").textContent);
+});
 
 // Save the answer with POST /api/progress, then show the next card.
 async function answer(known) {
+  if (cardIndex >= cards.length) return loadLesson();   // "Start again"
   const c = cards[cardIndex];
   try {
     const r = await postJSON("/api/progress", { user_id: USER_ID, word_id: c.id, known });
-    showMsg($("learnMsg"), `Saved. Words known: ${r.words_known}`);
+    showMsg($("learnMsg"), `Saved · words known: ${r.words_known}`);
     if (known) countToday();
-    if (!known) cards.push(c);   // "Again": see this card once more at the end
+    else cards.push(c);          // "Again": see this card once more at the end
     cardIndex++;
     showCard();
   } catch (e) {
@@ -183,7 +283,6 @@ async function answer(known) {
 
 $("againBtn").addEventListener("click", () => answer(0));
 $("gotBtn").addEventListener("click", () => answer(1));
-$("fcSpeak").addEventListener("click", () => speak($("fcRoman").textContent));
 
 // ---------------------------------------------------------------------------
 // 4. CONTRIBUTE & REVIEW
@@ -196,8 +295,10 @@ $("fRoman").addEventListener("input", () => {
   previewTimer = setTimeout(async () => {
     const q = $("fRoman").value.trim();
     if (!q) return ($("fPreview").textContent = "");
-    const r = await getJSON("/api/transliterate?to=mayek&q=" + encodeURIComponent(q));
-    $("fPreview").textContent = r.output;
+    try {
+      const r = await getJSON("/api/transliterate?to=mayek&q=" + encodeURIComponent(q));
+      $("fPreview").textContent = r.output;
+    } catch { /* ignore preview errors */ }
   }, 250);
 });
 
@@ -211,7 +312,8 @@ $("wordForm").addEventListener("submit", async (e) => {
       category: $("fCategory").value,
       dialect: $("fDialect").value,
     });
-    showMsg($("wordMsg"), `Thank you! Word #${r.id} is waiting for elder review.`);
+    showMsg($("wordMsg"), `Saved as word #${r.id}. Status: pending review.`);
+    toast("Thank you! Sent for elder review.");
     $("wordForm").reset();
     $("fPreview").textContent = "";
     loadPending();
@@ -220,43 +322,68 @@ $("wordForm").addEventListener("submit", async (e) => {
   }
 });
 
-// Reviewer list: every pending word with an Approve button.
+// Elder Reviewer list: every pending word with an Approve button.
 async function loadPending() {
   const list = $("pendingList");
-  list.textContent = "";
   try {
     const words = await getJSON("/api/words?status=pending");
+    $("pendingCount").textContent = `${words.length} pending`;
+    list.textContent = "";
     if (!words.length) {
       const li = document.createElement("li");
-      li.textContent = "Nothing waiting for review.";
+      li.className = "empty";
+      li.textContent = "Nothing waiting for review 🎉";
       list.append(li);
       return;
     }
-    for (const w of words) {
-      // Build each row with textContent (safe: no HTML from users is run).
-      const li = document.createElement("li");
-      const mayek = document.createElement("span");
-      mayek.className = "mayek";
-      mayek.textContent = w.mayek;
-      const info = document.createElement("span");
-      info.className = "info";
-      info.innerHTML = "<b></b><br><small class='muted'></small>";
-      info.querySelector("b").textContent = w.roman;
-      info.querySelector("small").textContent = `${w.english} · ${w.category} · ${w.dialect}`;
-      const btn = document.createElement("button");
-      btn.className = "btn green";
-      btn.textContent = "Approve";
-      btn.addEventListener("click", async () => {
-        btn.disabled = true;
-        await postJSON(`/api/words/${w.id}/approve`);
-        loadPending();
-      });
-      li.append(mayek, info, btn);
-      list.append(li);
-    }
+    for (const w of words) list.append(pendingRow(w));
   } catch (e) {
     list.textContent = e.message;
   }
+}
+
+// One row of the review list. Built with textContent, so text typed by
+// contributors is shown as plain text and can never run as HTML/JavaScript.
+function pendingRow(w) {
+  const li = document.createElement("li");
+
+  const mayek = document.createElement("span");
+  mayek.className = "mayek";
+  mayek.lang = "mni";
+  mayek.textContent = w.mayek;
+
+  const info = document.createElement("span");
+  info.className = "info";
+  const roman = document.createElement("b");
+  roman.textContent = w.roman;
+  const meta = document.createElement("div");
+  meta.className = "muted small";
+  meta.textContent = `${w.english} · ${w.category} · ${w.dialect}`;
+  info.append(roman, meta);
+
+  const btn = document.createElement("button");
+  btn.className = "btn green";
+  btn.textContent = "Approve";
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    try {
+      await postJSON(`/api/words/${w.id}/approve`);
+      toast(`“${w.english}” approved. Learners can see it now.`);
+      // Replace the button with "Try it", which opens Translate.
+      btn.textContent = "Try it ›";
+      btn.className = "btn coral-bg";
+      btn.disabled = false;
+      btn.onclick = () => translateNow(w.english);
+      const n = parseInt($("pendingCount").textContent, 10) - 1;
+      $("pendingCount").textContent = `${Math.max(n, 0)} pending`;
+    } catch (e) {
+      btn.disabled = false;
+      toast(e.message);
+    }
+  }, { once: true });
+
+  li.append(mayek, info, btn);
+  return li;
 }
 
 // ---------------------------------------------------------------------------
@@ -283,7 +410,7 @@ async function loadProgress() {
       getJSON(`/api/lessons/${LESSON_ID}`),
     ]);
     $("statWords").textContent = prog.words_known;
-    const lessonDone = words.length && words.every((w) => prog.known_word_ids.includes(w.id));
+    const lessonDone = words.length > 0 && words.every((w) => prog.known_word_ids.includes(w.id));
     $("statLessons").textContent = lessonDone ? 1 : 0;
   } catch (e) {
     $("statWords").textContent = "?";
@@ -319,16 +446,14 @@ async function loadProgress() {
   }
 }
 
-// Start on the Home screen, or on the screen named in the link,
-// e.g. http://127.0.0.1:5000/#translate (handy for screenshots).
+// ---------------------------------------------------------------------------
+// Start-up
+// ---------------------------------------------------------------------------
+// Open the screen named in the link, e.g. http://127.0.0.1:5000/#learn
 const startScreen = location.hash.slice(1);
 const isScreen = document.getElementById(startScreen)?.classList.contains("screen");
 show(isScreen ? startScreen : "home");
 
 // A link like http://127.0.0.1:5000/?q=thank%20you opens Translate and runs it.
 const startQuery = new URLSearchParams(location.search).get("q");
-if (startQuery) {
-  show("translate");
-  $("q").value = startQuery;
-  $("translateForm").requestSubmit();
-}
+if (startQuery) translateNow(startQuery);

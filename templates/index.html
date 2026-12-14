@@ -16,111 +16,169 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
+
+<!-- The phone-shaped frame: header, scrolling content, bottom navigation -->
 <div class="phone">
 
-  <!-- ===================== 1. HOME ===================== -->
-  <section class="screen active" id="home">
-    <h1 class="greeting">Khurumjari!</h1>
-    <p class="mayek greeting-mayek">ꯈꯨꯔꯨꯝꯖꯔꯤ</p>
+  <header class="topbar">
+    <span class="logo">Lon<span>Bridge</span></span>
+    <span class="tag">Meiteilon</span>
+  </header>
 
-    <!-- Lesson progress bar -->
-    <p class="muted small">Continue: Greetings &middot; Lesson 1</p>
-    <div class="bar"><div class="bar-fill" id="lessonBar"></div></div>
-    <p class="muted small" id="lessonText"></p>
+  <main class="content" id="content">
 
-    <!-- Four tiles -->
-    <div class="tiles">
-      <button class="tile" data-go="translate"><span class="tile-icon">⇄</span>Translate</button>
-      <button class="tile" data-go="learn"><span class="tile-icon">📖</span>Learn</button>
-      <button class="tile" id="listenTile"><span class="tile-icon">🎧</span>Listen</button>
-      <button class="tile" data-go="learn"><span class="tile-icon">💬</span>Practice</button>
-    </div>
+    <!-- ===================== 1. HOME ===================== -->
+    <section class="screen active" id="home">
+      <h1 class="greeting">Khurumjari!</h1>
+      <p class="mayek greeting-mayek" lang="mni">ꯈꯨꯔꯨꯝꯖꯔꯤ</p>
+      <p class="muted">Hello! Let's learn Meiteilon today.</p>
 
-    <!-- Word of the day -->
-    <div class="card dark" id="wotd">
-      <p class="small">Word of the day</p>
-      <p class="mayek big" id="wotdMayek">…</p>
-      <p><b id="wotdRoman"></b> &middot; <span id="wotdEnglish"></span></p>
-    </div>
-  </section>
+      <!-- Lesson progress bar -->
+      <div class="card">
+        <div class="row-between">
+          <span class="small"><b>Greetings</b> · Lesson 1</span>
+          <span class="small muted" id="lessonText"></span>
+        </div>
+        <div class="bar"><div class="bar-fill" id="lessonBar"></div></div>
+      </div>
 
-  <!-- ===================== 2. TRANSLATE ===================== -->
-  <section class="screen" id="translate">
-    <div class="pill">English ⇄ <span class="coral">Meiteilon</span></div>
+      <!-- Four tiles -->
+      <div class="tiles">
+        <button class="tile" data-go="translate"><span class="tile-icon green-bg">⇄</span>Translate</button>
+        <button class="tile" data-go="learn"><span class="tile-icon coral-bg">📖</span>Learn</button>
+        <button class="tile" data-go="contribute"><span class="tile-icon yellow-bg">＋</span>Contribute</button>
+        <button class="tile" data-go="progress"><span class="tile-icon blue-bg">📊</span>Progress</button>
+      </div>
 
-    <form id="translateForm" class="card">
-      <input id="q" placeholder="Type a word, e.g. thank you" autocomplete="off">
-      <button class="btn green" type="submit">Translate</button>
-    </form>
+      <!-- Word of the day -->
+      <div class="card dark">
+        <p class="small label">Word of the day</p>
+        <p class="mayek big" lang="mni" id="wotdMayek">…</p>
+        <p><b id="wotdRoman"></b> · <span id="wotdEnglish"></span></p>
+        <button class="speak small-speak" id="wotdSpeak" type="button" aria-label="Play pronunciation (TTS fallback)">🔊</button>
+      </div>
+    </section>
 
-    <div class="card warm" id="result" hidden>
-      <p class="mayek huge" id="resMayek"></p>
-      <p class="roman" id="resRoman"></p>
-      <p class="muted small">source: <span id="resSource"></span></p>
-      <button class="speak" id="resSpeak" type="button" aria-label="Play pronunciation">🔊</button>
-      <p class="tts-note">TTS fallback, not a native recording</p>
-    </div>
-    <p class="msg" id="translateMsg"></p>
-  </section>
+    <!-- ===================== 2. TRANSLATE ===================== -->
+    <section class="screen" id="translate">
+      <!-- Mode switch: Translate (English -> Meiteilon) or Transliterate (Roman <-> Mayek) -->
+      <div class="mode-pill">
+        <span id="modeFrom">English</span>
+        <button class="swap" id="swapBtn" type="button" title="Switch mode" aria-label="Switch between translate and transliterate">⇄</button>
+        <span class="coral" id="modeTo">Meiteilon</span>
+      </div>
+      <p class="muted small center" id="modeHint">Translate English into Meiteilon</p>
 
-  <!-- ===================== 3. VOCABULARY (flashcards) ===================== -->
-  <section class="screen" id="learn">
-    <h2>Vocabulary &middot; Greetings</h2>
-    <p class="muted small" id="cardCount"></p>
+      <form id="translateForm" class="card">
+        <input id="q" placeholder="Type a word, e.g. thank you" autocomplete="off" aria-label="Text to translate">
+        <button class="btn green" type="submit" id="goBtn">Translate</button>
+      </form>
 
-    <div class="card flash" id="flashcard">
-      <p class="mayek huge" id="fcMayek"></p>
-      <p class="roman" id="fcRoman"></p>
-      <p class="muted" id="fcEnglish"></p>
-      <button class="speak green-bg" id="fcSpeak" type="button" aria-label="Play pronunciation">🔊</button>
-      <p class="tts-note">TTS fallback, not a native recording</p>
-    </div>
+      <!-- Result card -->
+      <div class="card warm result" id="result" hidden>
+        <span class="badge" id="resBadge"></span>
+        <p class="mayek huge" lang="mni" id="resMayek"></p>
+        <p class="roman" id="resRoman"></p>
+        <p class="muted small" id="resInput"></p>
+        <div class="speak-row">
+          <button class="speak" id="resSpeak" type="button" aria-label="Play pronunciation (TTS fallback)">🔊</button>
+          <span class="tts-note">TTS fallback, not a native recording</span>
+        </div>
+      </div>
 
-    <div class="row">
-      <button class="btn grey" id="againBtn">Again</button>
-      <button class="btn green" id="gotBtn">Got it</button>
-    </div>
-    <p class="msg" id="learnMsg"></p>
-  </section>
+      <!-- Friendly "not found" card -->
+      <div class="card notfound" id="notFound" hidden>
+        <p class="big-emoji">🌱</p>
+        <p><b>Not in word bank yet</b></p>
+        <p class="muted small" id="notFoundText"></p>
+        <button class="btn coral-bg" type="button" id="addMissingBtn">Add it to the word bank</button>
+      </div>
+      <p class="msg" id="translateMsg"></p>
+    </section>
 
-  <!-- ===================== 4. CONTRIBUTE & REVIEW ===================== -->
-  <section class="screen" id="contribute">
-    <h2>Add a word</h2>
-    <form id="wordForm" class="card">
-      <input id="fEnglish" placeholder="English (e.g. rice)" required>
-      <input id="fRoman" placeholder="Meiteilon, Roman spelling (e.g. chak)" required>
-      <p class="mayek preview" id="fPreview"></p>
-      <input id="fCategory" placeholder="Category (optional)">
-      <input id="fDialect" placeholder="Dialect / village (optional)">
-      <button class="btn coral-bg" type="submit">Submit for review</button>
-      <p class="msg" id="wordMsg"></p>
-    </form>
+    <!-- ===================== 3. LEARN (flashcards) ===================== -->
+    <section class="screen" id="learn">
+      <div class="row-between">
+        <h2>Learn · Greetings</h2>
+        <span class="muted small" id="cardCount"></span>
+      </div>
+      <div class="dots" id="dots"></div>
 
-    <h2>Elder review <span class="muted small">(pending words)</span></h2>
-    <ul class="review-list" id="pendingList"></ul>
-  </section>
+      <!-- Click the card to flip it -->
+      <div class="flip" id="flashcard" tabindex="0" role="button" aria-label="Flashcard: click to flip">
+        <div class="flip-inner">
+          <div class="face front">
+            <p class="mayek huge" lang="mni" id="fcMayek"></p>
+            <p class="muted small">Tap to flip</p>
+          </div>
+          <div class="face back">
+            <p class="roman big-roman" id="fcRoman"></p>
+            <p class="muted" id="fcEnglish"></p>
+            <button class="speak" id="fcSpeak" type="button" aria-label="Play pronunciation (TTS fallback)">🔊</button>
+            <span class="tts-note">TTS fallback</span>
+          </div>
+        </div>
+      </div>
 
-  <!-- ===================== 5. PROGRESS ===================== -->
-  <section class="screen" id="progress">
-    <h2>Your progress</h2>
-    <div class="row">
-      <div class="card stat"><b class="green-text" id="statWords">0</b><span>words known</span></div>
-      <div class="card stat"><b class="coral" id="statLessons">0</b><span>lessons done</span></div>
-    </div>
+      <div class="row">
+        <button class="btn grey" id="againBtn">Again</button>
+        <button class="btn green" id="gotBtn">Got it</button>
+      </div>
+      <p class="msg center" id="learnMsg"></p>
+    </section>
 
-    <h3>This week</h3>
-    <div class="chart" id="weekChart"></div>
-    <p class="muted small">"Got it" taps per day, saved in this browser.</p>
-  </section>
+    <!-- ===================== 4. CONTRIBUTE & REVIEW ===================== -->
+    <section class="screen" id="contribute">
+      <h2>Add a word</h2>
+      <p class="muted small">New words stay <b>pending</b> until an elder approves them.</p>
+      <form id="wordForm" class="card">
+        <input id="fEnglish" placeholder="English (e.g. rice)" required aria-label="English word">
+        <input id="fRoman" placeholder="Meiteilon, Roman spelling (e.g. chak)" required aria-label="Roman spelling">
+        <p class="mayek preview" lang="mni" id="fPreview"></p>
+        <div class="row">
+          <input id="fCategory" placeholder="Category" aria-label="Category">
+          <input id="fDialect" placeholder="Dialect / village" aria-label="Dialect or village">
+        </div>
+        <button class="btn coral-bg" type="submit">Submit for review</button>
+        <p class="msg" id="wordMsg"></p>
+      </form>
+
+      <div class="row-between">
+        <h2>Elder Reviewer</h2>
+        <span class="badge pending" id="pendingCount">0 pending</span>
+      </div>
+      <ul class="review-list" id="pendingList"></ul>
+    </section>
+
+    <!-- ===================== 5. PROGRESS ===================== -->
+    <section class="screen" id="progress">
+      <h2>Your progress</h2>
+      <div class="row">
+        <div class="card stat"><b class="green-text" id="statWords">0</b><span>words known</span></div>
+        <div class="card stat"><b class="coral" id="statLessons">0</b><span>lessons done</span></div>
+      </div>
+
+      <div class="card">
+        <p><b>This week</b></p>
+        <div class="chart" id="weekChart"></div>
+        <p class="muted small">"Got it" taps per day, saved in this browser.</p>
+      </div>
+    </section>
+
+    <footer class="footer">LonBridge · MD Wasim Khan · MCA-305 · IGNTU-RCM</footer>
+  </main>
 
   <!-- ===================== Bottom navigation ===================== -->
-  <nav class="bottom-nav">
-    <button data-go="home" class="active">🏠<span>Home</span></button>
-    <button data-go="translate">⇄<span>Translate</span></button>
-    <button data-go="learn">📖<span>Learn</span></button>
-    <button data-go="contribute">➕<span>Contribute</span></button>
-    <button data-go="progress">📊<span>Progress</span></button>
+  <nav class="bottom-nav" aria-label="Screens">
+    <button data-go="home" class="active"><i>🏠</i><span>Home</span></button>
+    <button data-go="translate"><i>⇄</i><span>Translate</span></button>
+    <button data-go="learn"><i>📖</i><span>Learn</span></button>
+    <button data-go="contribute"><i>＋</i><span>Contribute</span></button>
+    <button data-go="progress"><i>📊</i><span>Progress</span></button>
   </nav>
+
+  <!-- Small pop-up message -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </div>
 
 <script src="{{ url_for('static', filename='app.js') }}"></script>
