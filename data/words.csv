@@ -1,0 +1,61 @@
+# Sample data, must be verified by native Meiteilon speakers.
+# Lines starting with # are comments. Columns: english, roman, category, dialect, status.
+# New words must be "pending": they appear in the Elder Reviewer list and are only used after approval.
+# The Meetei Mayek column is generated automatically by translit.py.
+english,roman,category,dialect,status
+hello,khurumjari,greetings,Imphal (standard),approved
+thank you,thagatchari,greetings,Imphal (standard),approved
+water,ising,nature,Imphal (standard),approved
+mother,ima,family,Imphal (standard),pending
+father,ipa,family,Imphal (standard),pending
+house,yum,home,Imphal (standard),pending
+fire,mei,nature,Imphal (standard),pending
+yes,hoi,greetings,Imphal (standard),pending
+no,natte,greetings,Imphal (standard),pending
+what is your name,nangi ming kari,greetings,Imphal (standard),pending
+grandmother,ibok,family,Imphal (standard),pending
+son,ichanupa,family,Imphal (standard),pending
+daughter,ichanupi,family,Imphal (standard),pending
+child,angang,family,Imphal (standard),pending
+friend,marup,family,Imphal (standard),pending
+man,nupa,family,Imphal (standard),pending
+woman,nupi,family,Imphal (standard),pending
+one,ama,numbers,Imphal (standard),pending
+two,ani,numbers,Imphal (standard),pending
+three,ahum,numbers,Imphal (standard),pending
+four,mari,numbers,Imphal (standard),pending
+five,manga,numbers,Imphal (standard),pending
+six,taruk,numbers,Imphal (standard),pending
+seven,taret,numbers,Imphal (standard),pending
+eight,nipan,numbers,Imphal (standard),pending
+nine,mapan,numbers,Imphal (standard),pending
+ten,tara,numbers,Imphal (standard),pending
+head,kok,body,Imphal (standard),pending
+eye,mit,body,Imphal (standard),pending
+hand,khut,body,Imphal (standard),pending
+foot,khong,body,Imphal (standard),pending
+hair,sam,body,Imphal (standard),pending
+rice,chak,food,Imphal (standard),pending
+fish,nga,food,Imphal (standard),pending
+meat,sa,food,Imphal (standard),pending
+salt,thum,food,Imphal (standard),pending
+tea,cha,food,Imphal (standard),pending
+milk,sangom,food,Imphal (standard),pending
+chilli,morok,food,Imphal (standard),pending
+fruit,mahei,food,Imphal (standard),pending
+sun,numit,nature,Imphal (standard),pending
+moon,tha,nature,Imphal (standard),pending
+star,thawanmichak,nature,Imphal (standard),pending
+rain,nong,nature,Imphal (standard),pending
+flower,lei,nature,Imphal (standard),pending
+river,turel,nature,Imphal (standard),pending
+wind,nungsit,nature,Imphal (standard),pending
+red,angangba,colours,Imphal (standard),pending
+white,angouba,colours,Imphal (standard),pending
+black,amuba,colours,Imphal (standard),pending
+good,aphaba,phrases,Imphal (standard),pending
+big,achouba,phrases,Imphal (standard),pending
+small,apikpa,phrases,Imphal (standard),pending
+today,ngasi,phrases,Imphal (standard),pending
+tomorrow,hayeng,phrases,Imphal (standard),pending
+yesterday,ngarang,phrases,Imphal (standard),pending

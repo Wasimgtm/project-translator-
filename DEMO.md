@@ -1,33 +1,42 @@
-# LonBridge: 3-Minute Demo Script
+# LonBridge: Demo Script
 
-**Before you start (1 minute before the demo):**
+**Before you start (2 minutes before the demo):**
 
 1. Delete `lonbridge.db` so the demo starts with fresh sample data.
-2. Double-click **`run.bat`** (Windows) or run `./run.sh` (Mac). The browser opens
-   <http://127.0.0.1:5000>.
-3. Keep a second window ready with a terminal in the project folder, for the tests at the end.
+2. Open the **`lonbridge`** folder in VS Code (*File → Open Folder…*).
+3. Press **F5** (or *Run and Debug* → green ▶ **"▶ Start LonBridge"**). The browser opens
+   <http://127.0.0.1:5000> by itself.
+   *No VS Code?* Double-click **`run.bat`** instead.
+4. Check the laptop's **microphone** works and the **volume** is up (for steps 9–11).
+5. Keep the VS Code terminal visible for the tests at the end.
 
 ---
 
-## The demo (about 3 minutes)
+## The demo (about 4 minutes)
 
 | # | Time | What to click / type | What to say (one line) |
 |---|---|---|---|
-| 1 | 0:00 | Show the **Home** screen. | "This is LonBridge, a translator and learning app for tribal languages, starting with Meiteilon. *Khurumjari* means hello, shown in Meetei Mayek and Roman." |
-| 2 | 0:15 | Point to **Word of the day** and the **lesson progress bar**. | "Every day the learner sees a new word, and the bar shows how much of the lesson they know." |
-| 3 | 0:25 | Tap **Translate**. Type `Thank you!` and press **Translate**. | "The engine checks the curated dictionary first. *Thank you* becomes *thagatchari*. The green badge shows it came from the dictionary." |
-| 4 | 0:45 | Press the **🔊** speaker. | "Real native recordings come later. For now this is the browser's voice, clearly labelled as a TTS fallback." |
-| 5 | 0:55 | Type `water computer` and press **Translate**. | "*Computer* is not in the word bank, so the app says so. It never guesses, because a wrong translation is worse than none for a learner." |
-| 6 | 1:10 | Press the **⇄** swap button. Type `khurumjari`, then try `ꯏꯁꯤꯡ` (or any Mayek word). | "This is the transliterator. It converts Roman spelling to Meetei Mayek and back using the rules of the script: vowel signs, lonsum and apun." |
-| 7 | 1:30 | Tap **Learn**. Click the card to flip it. Press **Got it** on both cards. | "Flashcards: Meetei Mayek on the front, meaning on the back. Every answer is saved to the database." |
-| 8 | 1:55 | Tap **Contribute**. Type English `rice`, Roman `chak`. Show the live Mayek preview. Press **Submit for review**. | "Native speakers can add words. A new word is saved as *pending*, so learners can't see it yet." |
-| 9 | 2:15 | In **Elder Reviewer**, press **Approve** next to *chak*, then **Try it ›**. | "An elder approves it, and now it translates. This is how we keep the data accurate." |
-| 10 | 2:35 | Tap **Progress**. | "The learner sees words known, lessons done and this week's activity." |
-| 11 | 2:45 | In the terminal run `python -m pytest -v`. | "All 8 test cases from Table 6.1 of my report pass." |
-| 12 | 2:55 | — | "Next phases: IndicTrans2 machine translation, native audio, then Thadou and Tangkhul with their communities." |
+| 1 | 0:00 | Show VS Code, then the **Home** screen in the browser. | "I start LonBridge with one click in VS Code. *Khurumjari* means hello, shown in Meetei Mayek and Roman." |
+| 2 | 0:15 | Tap **Translate**. Type `Thank you!` and press **Translate**. | "The engine checks the curated dictionary first. *Thank you* becomes *thagatchari*, from the dictionary." |
+| 3 | 0:30 | Press **🔊**. Point to the orange badge. | "This word has no native recording yet, so the browser voice reads it, clearly labelled **TTS fallback**." |
+| 4 | 0:45 | Type `water computer` and press **Translate**. | "*Computer* is not in the word bank, so the app says so. It never guesses." |
+| 5 | 1:00 | Press **⇄**, type `khurumjari`, press **Transliterate**. Press **⇄** again. | "This is the rule-based transliterator: vowel signs, lonsum and apun, Roman to Meetei Mayek and back." |
+| 6 | 1:15 | Tap **Learn**. Click the card to flip it, then **Got it** twice (listen for the ding). | "Flashcards for the Greetings lesson. Every answer is saved to the database." |
+| 7 | 1:35 | In the **Lesson** dropdown choose **Numbers**. | "The word list has about 50 words in 8 lessons, loaded from a CSV file. Numbers has 10 words, but they're still *pending*, so learners can't see them yet." |
+| 8 | 1:50 | Tap **Go to Elder Review**. Next to **numbers**, press **Approve all in this category**. | "An elder checks the words and approves them. Here I approve the whole numbers category." |
+| 9 | 2:05 | Scroll up to **Add a word**. Type English `cat`, Roman `houdong`, category `nature`. Show the live Mayek preview. | "Native speakers can add new words; the Meetei Mayek spelling appears as they type." |
+| 10 | 2:20 | Press **🎤 Record pronunciation**, say "houdong", let it stop. Play it back. Press **Submit for review**. | "They can record the real pronunciation. It's uploaded with the word and stays pending." |
+| 11 | 2:45 | In the review list, press **▶** next to *houdong*, then **Approve**, then **Try it ›**. Press **🔊**. | "The elder listens, approves, and now the word translates with a green **Native recording** badge: a real voice." |
+| 12 | 3:10 | Tap **Learn**, choose **Numbers** (show *ama, ani…*), then **Nature**. Scroll to **🎧 Listen**, press ▶. | "Approved words appear in the lessons at once, and the Listen list collects every native recording." |
+| 13 | 3:30 | Tap **Progress**. | "The learner sees words known, lessons done and this week's activity." |
+| 14 | 3:40 | In VS Code: *Terminal → Run Task… → Run Tests (pytest)*. | "All 12 tests pass: the 8 from Table 6.1 of my report plus 4 for the new features." |
+| 15 | 3:55 | — | "Next: real recordings from elders, IndicTrans2 machine translation, then Thadou and Tangkhul." |
 
-**If something goes wrong:** refresh the browser. If the data looks strange, stop the app
-(close the window or press `Ctrl+C`), delete `lonbridge.db`, and start again.
+**If something goes wrong:**
+- **Page looks stuck:** refresh the browser.
+- **Microphone blocked:** click the 🔒 or 🎤 icon in the address bar → *Allow*, then try again. If
+  there is no microphone, skip steps 10–11 and say that recording needs a microphone.
+- **Data looks strange:** stop the app (red ■ in VS Code), delete `lonbridge.db`, press F5 again.
 
 ---
 
@@ -52,8 +61,10 @@ form, such as *s* or *ch*.
 
 **4. Why elder review?**
 Tribal languages have many dialects and little written data, so a wrong word could spread
-quickly. Every contributed word is saved as *pending* and stays hidden from learners until an
-elder reviewer approves it. This is the `status` column in the `words` table.
+quickly. Every contributed word, and every word in the CSV list, is saved as *pending* and
+stays hidden from learners until an elder approves it. This is the `status` column in the
+`words` table. "Approve all in this category" is a shortcut for an elder who has checked a
+whole list.
 
 **5. Why Flask and SQLite?**
 Both are free, open source and light. Flask makes a REST API in a few lines of Python, and
@@ -68,22 +79,33 @@ still checked first, and MT results can be sent to elders for review.
 
 **7. How would offline mode work?**
 The app would download "word packs": a small SQLite file with the approved words, lessons
-and audio for a topic. Because the engine is dictionary-first, translation and lessons work
-from that local file without internet. Only the MT model and new contributions need a
-connection, and contributions can be saved and sent later.
+and audio recordings for a topic. Because the engine is dictionary-first, translation,
+lessons and listening work from that local file without internet. Only the MT model and new
+contributions need a connection, and contributions can be saved and sent later.
 
 **8. How would you add Thadou and Tangkhul?**
-The same pipeline is reused: add a `language` column to the tables, collect and review words
-with each community, and add lessons. Both languages use the Roman script, so no
-transliterator is needed. For Tangkhul, which is a dialect continuum, the `dialect` tag on
-every word records the village, with the Ukhrul dialect as the written standard.
+The same pipeline is reused: add a `language` column to the tables, collect words in a CSV
+with each community, record elders' voices, and add lessons. Both languages use the Roman
+script, so no transliterator is needed. For Tangkhul, which is a dialect continuum, the
+`dialect` tag on every word records the village, with the Ukhrul dialect as the standard.
+
+**9. How does the recording work?**
+The browser's **MediaRecorder** API records the microphone for up to 5 seconds as a WebM
+audio file. JavaScript uploads it to `POST /api/words/<id>/audio`, Flask saves it as
+`static/audio/<roman>.webm` and stores the path in `words.audio_file`. When a word has a
+recording, the speaker plays it; otherwise it falls back to text-to-speech.
+
+**10. How do you add more words?**
+Edit `data/words.csv` (one row per word, status `pending`) and restart the app: new rows are
+added to the database and the Meetei Mayek column is generated by `translit.py`. Words can
+also be added in the app on the Contribute screen.
 
 ---
 
 ## Be honest about these limitations if asked
 
-- Only 7 **sample** words, not yet verified by native speakers.
+- About 50 **sample** words, not yet verified by native speakers.
 - The **MT model is not connected**; `mt_model()` is a placeholder.
-- **No native recordings yet**; the speaker uses browser TTS and is labelled as a fallback.
-- Transliteration is **rule-based**; irregular spellings may need manual entry.
-- **No login** yet; anyone can open the reviewer list in this prototype.
+- **No native speakers have recorded yet**; the feature works, but most words use the TTS fallback.
+- Transliteration is **rule-based**; irregular spellings and long vowels may need manual entry.
+- **No login** yet; anyone can approve words or upload recordings in this prototype.

@@ -1,0 +1,28 @@
+{
+    // Press F5 (or the green ▶ in "Run and Debug") to start LonBridge.
+    // VS Code runs app.py with the venv's Python and opens the browser
+    // as soon as Flask prints "Running on http://127.0.0.1:5000".
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "▶ Start LonBridge",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/app.py",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "jinja": true,
+            "justMyCode": true,
+            // Use the project's virtual environment
+            "windows": { "python": "${workspaceFolder}/venv/Scripts/python.exe" },
+            "osx":     { "python": "${workspaceFolder}/venv/bin/python" },
+            "linux":   { "python": "${workspaceFolder}/venv/bin/python" },
+            // Open the browser automatically when the server is ready
+            "serverReadyAction": {
+                "pattern": "Running on (https?://[0-9.:]+)",
+                "uriFormat": "%s",
+                "action": "openExternally"
+            }
+        }
+    ]
+}

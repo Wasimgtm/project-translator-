@@ -7,10 +7,12 @@
   <!-- Small tab icon drawn inline (coral circle with "L"), so no extra file is needed -->
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23E0643C'/%3E%3Ctext x='16' y='22' font-size='18' font-family='sans-serif' font-weight='bold' fill='white' text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E">
 
-  <!-- Noto Sans Meetei Mayek from Google Fonts, so the script shows on any laptop -->
+  <!-- Noto Sans Meetei Mayek from Google Fonts, so the script shows on any laptop.
+       Loaded without blocking (media="print" then "all"), so the app still starts
+       at once on a slow or offline connection. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet"
+  <link rel="stylesheet" media="print" onload="this.media='all'"
         href="https://fonts.googleapis.com/css2?family=Noto+Sans+Meetei+Mayek:wght@400;700&display=swap">
 
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
@@ -36,7 +38,7 @@
       <!-- Lesson progress bar -->
       <div class="card">
         <div class="row-between">
-          <span class="small"><b>Greetings</b> · Lesson 1</span>
+          <span class="small"><b id="lessonTitle">Greetings</b> · current lesson</span>
           <span class="small muted" id="lessonText"></span>
         </div>
         <div class="bar"><div class="bar-fill" id="lessonBar"></div></div>
@@ -81,8 +83,9 @@
         <p class="roman" id="resRoman"></p>
         <p class="muted small" id="resInput"></p>
         <div class="speak-row">
-          <button class="speak" id="resSpeak" type="button" aria-label="Play pronunciation (TTS fallback)">🔊</button>
-          <span class="tts-note">TTS fallback, not a native recording</span>
+          <button class="speak" id="resSpeak" type="button" aria-label="Play pronunciation">🔊</button>
+          <!-- Green "Native recording" or orange "TTS fallback", set by app.js -->
+          <span class="badge tts" id="resAudioBadge">TTS fallback</span>
         </div>
       </div>
 
@@ -99,9 +102,23 @@
     <!-- ===================== 3. LEARN (flashcards) ===================== -->
     <section class="screen" id="learn">
       <div class="row-between">
-        <h2>Learn · Greetings</h2>
+        <h2>Learn</h2>
         <span class="muted small" id="cardCount"></span>
       </div>
+
+      <!-- Choose a lesson -->
+      <label class="small muted" for="lessonSelect">Lesson</label>
+      <select id="lessonSelect"></select>
+
+      <!-- Shown when the chosen lesson has no approved words yet -->
+      <div class="card notfound" id="lessonEmpty" hidden>
+        <p class="big-emoji">⏳</p>
+        <p><b>No approved words in this lesson yet</b></p>
+        <p class="muted small" id="lessonEmptyText"></p>
+        <button class="btn coral-bg" type="button" data-go="contribute">Go to Elder Review</button>
+      </div>
+
+      <div id="lessonBody">
       <div class="dots" id="dots"></div>
 
       <!-- Click the card to flip it -->
@@ -114,8 +131,8 @@
           <div class="face back">
             <p class="roman big-roman" id="fcRoman"></p>
             <p class="muted" id="fcEnglish"></p>
-            <button class="speak" id="fcSpeak" type="button" aria-label="Play pronunciation (TTS fallback)">🔊</button>
-            <span class="tts-note">TTS fallback</span>
+            <button class="speak" id="fcSpeak" type="button" aria-label="Play pronunciation">🔊</button>
+            <span class="badge tts" id="fcAudioBadge">TTS fallback</span>
           </div>
         </div>
       </div>
@@ -125,6 +142,12 @@
         <button class="btn green" id="gotBtn">Got it</button>
       </div>
       <p class="msg center" id="learnMsg"></p>
+      </div>
+
+      <!-- Listen: every approved word that has a native recording -->
+      <h2>🎧 Listen</h2>
+      <p class="muted small">Native-speaker recordings of approved words.</p>
+      <ul class="review-list" id="listenList"></ul>
     </section>
 
     <!-- ===================== 4. CONTRIBUTE & REVIEW ===================== -->
@@ -136,9 +159,25 @@
         <input id="fRoman" placeholder="Meiteilon, Roman spelling (e.g. chak)" required aria-label="Roman spelling">
         <p class="mayek preview" lang="mni" id="fPreview"></p>
         <div class="row">
-          <input id="fCategory" placeholder="Category" aria-label="Category">
+          <input id="fCategory" placeholder="Category" aria-label="Category" list="categoryList">
           <input id="fDialect" placeholder="Dialect / village" aria-label="Dialect or village">
         </div>
+        <datalist id="categoryList">
+          <option value="greetings"><option value="family"><option value="numbers">
+          <option value="food"><option value="nature"><option value="body">
+          <option value="colours"><option value="phrases">
+        </datalist>
+
+        <!-- Record a pronunciation (up to 5 seconds) with the microphone -->
+        <div class="record">
+          <button class="btn rec" type="button" id="recBtn">🎤 Record pronunciation</button>
+          <p class="small muted" id="recStatus">Optional · up to 5 seconds · uploaded with the word</p>
+          <div class="rec-play" id="recPlayRow" hidden>
+            <audio id="recPlayback" controls></audio>
+            <button class="link-btn" type="button" id="recClear">Remove</button>
+          </div>
+        </div>
+
         <button class="btn coral-bg" type="submit">Submit for review</button>
         <p class="msg" id="wordMsg"></p>
       </form>
@@ -147,7 +186,8 @@
         <h2>Elder Reviewer</h2>
         <span class="badge pending" id="pendingCount">0 pending</span>
       </div>
-      <ul class="review-list" id="pendingList"></ul>
+      <p class="muted small">Grouped by category. Press ▶ to hear a recording.</p>
+      <div id="pendingList"></div>
     </section>
 
     <!-- ===================== 5. PROGRESS ===================== -->

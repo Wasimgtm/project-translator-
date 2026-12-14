@@ -2,8 +2,10 @@
 // Every screen talks to the Flask REST API in app.py.
 
 const USER_ID = 1;            // "Demo Learner" from the seed data
-const LESSON_ID = 1;          // "Greetings"
 const $ = (id) => document.getElementById(id);
+
+// The lesson the learner chose (remembered in this browser). Lesson 1 = Greetings.
+let currentLessonId = Number(localStorage.getItem("lonbridge-lesson")) || 1;
 
 // ---------------------------------------------------------------------------
 // API helpers: send a request and return the JSON reply (or throw an error).
@@ -42,10 +44,22 @@ function toast(text) {
   toastTimer = setTimeout(() => t.classList.remove("show"), 2500);
 }
 
+// Create an element with a class and text (text is always safe plain text).
+function el(tag, className = "", text = "") {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text) e.textContent = text;
+  return e;
+}
+
 // ---------------------------------------------------------------------------
-// Text-to-speech FALLBACK. Browsers have no Meiteilon voice, so this reads
-// the Roman spelling aloud. It is NOT a native-speaker recording.
+// SOUND
+// 1. A real native-speaker recording, if the word has one (audio_url).
+// 2. Otherwise the browser's text-to-speech FALLBACK reading the Roman
+//    spelling. Browsers have no Meiteilon voice, so this is only a rough guide.
 // ---------------------------------------------------------------------------
+let player = null;   // the recording that is playing now
+
 function speak(text) {
   if (!text) return;
   if (!("speechSynthesis" in window)) return toast("This browser has no speech support.");
@@ -56,12 +70,49 @@ function speak(text) {
   speechSynthesis.speak(u);
 }
 
+function playWord(word) {
+  if (!word) return;
+  if (player) player.pause();
+  if (word.audio_url) {
+    player = new Audio(word.audio_url);
+    player.play().catch(() => speak(word.roman));   // if it cannot play, use TTS
+  } else {
+    speak(word.roman);
+  }
+}
+
+// Green "Native recording" or orange "TTS fallback" badge next to a speaker.
+function setAudioBadge(badge, hasRecording) {
+  badge.textContent = hasRecording ? "Native recording" : "TTS fallback";
+  badge.className = "badge " + (hasRecording ? "native" : "tts");
+}
+
+// Short "ding" for "Got it", generated with the Web Audio API (no file needed).
+let audioCtx = null;
+function tapSound() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const t = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(660, t);                       // start note
+    osc.frequency.exponentialRampToValueAtTime(1320, t + 0.08); // slide up
+    gain.gain.setValueAtTime(0.0001, t);                        // quick fade in/out
+    gain.gain.exponentialRampToValueAtTime(0.25, t + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(t);
+    osc.stop(t + 0.16);
+  } catch { /* no sound support: ignore */ }
+}
+
 // ---------------------------------------------------------------------------
 // Navigation: show one screen, highlight its nav button, load fresh data.
 // ---------------------------------------------------------------------------
 const loaders = {
   home: loadHome,
-  learn: loadLesson,
+  learn: loadLearn,
   contribute: loadPending,
   progress: loadProgress,
 };
@@ -75,12 +126,12 @@ function show(name) {
   if (loaders[name]) loaders[name]();
 }
 
-// Any element with data-go="screen" switches screens (nav bar and home tiles).
+// Any element with data-go="screen" switches screens (nav bar, tiles, buttons).
 document.querySelectorAll("[data-go]").forEach((b) =>
   b.addEventListener("click", () => show(b.dataset.go)));
 
 // ---------------------------------------------------------------------------
-// 1. HOME: word of the day + lesson progress bar
+// 1. HOME: word of the day + progress bar of the current lesson
 // ---------------------------------------------------------------------------
 let wordOfDay = null;
 
@@ -95,12 +146,15 @@ async function loadHome() {
     $("wotdEnglish").textContent = e.message;
   }
 
-  // Lesson progress = words known in the lesson / words in the lesson.
+  // Lesson progress = words known in the lesson / approved words in the lesson.
   try {
-    const [words, prog] = await Promise.all([
-      getJSON(`/api/lessons/${LESSON_ID}`),
+    const [lessons, words, prog] = await Promise.all([
+      getJSON("/api/lessons"),
+      getJSON(`/api/lessons/${currentLessonId}`),
       getJSON(`/api/progress/${USER_ID}`),
     ]);
+    const lesson = lessons.find((l) => l.id === currentLessonId) || lessons[0];
+    $("lessonTitle").textContent = lesson ? lesson.title : "";
     const known = words.filter((w) => prog.known_word_ids.includes(w.id)).length;
     const pct = words.length ? Math.round((known / words.length) * 100) : 0;
     $("lessonBar").style.width = pct + "%";
@@ -110,7 +164,7 @@ async function loadHome() {
   }
 }
 
-$("wotdSpeak").addEventListener("click", () => wordOfDay && speak(wordOfDay.roman));
+$("wotdSpeak").addEventListener("click", () => playWord(wordOfDay));
 
 // ---------------------------------------------------------------------------
 // 2. TRANSLATE  (two modes, switched with the swap button)
@@ -119,6 +173,7 @@ $("wotdSpeak").addEventListener("click", () => wordOfDay && speak(wordOfDay.roma
 // ---------------------------------------------------------------------------
 let mode = "translate";
 let missingWord = "";                     // first unknown word, for "Add it"
+let resultWord = null;                    // {roman, audio_url} of the result
 const MAYEK_LETTER = /[ꯀ-꯿]/;   // any Meetei Mayek character
 
 function setMode(newMode) {
@@ -140,12 +195,14 @@ $("swapBtn").addEventListener("click", () =>
   setMode(mode === "translate" ? "transliterate" : "translate"));
 
 // Fill in the result card.
-function showResult({ mayek, roman, badge, badgeAlt, note }) {
+function showResult({ mayek, roman, badge, badgeAlt, note, audio_url = null }) {
+  resultWord = { roman, audio_url };
   $("resMayek").textContent = mayek;
   $("resRoman").textContent = roman;
   $("resBadge").textContent = badge;
   $("resBadge").classList.toggle("alt", !!badgeAlt);
   $("resInput").textContent = note;
+  setAudioBadge($("resAudioBadge"), !!audio_url);
   $("result").hidden = false;
 }
 
@@ -162,7 +219,7 @@ $("translateForm").addEventListener("submit", async (e) => {
       const r = await getJSON("/api/translate?q=" + encodeURIComponent(q));
       if (r.mayek) {
         showResult({ mayek: r.mayek, roman: r.roman, badge: "source: " + r.source,
-                     note: `“${r.input}”` });
+                     note: `“${r.input}”`, audio_url: r.audio_url });
       } else {
         // Never guess: say clearly which words are missing.
         missingWord = (r.missing || [])[0] || q;
@@ -188,7 +245,7 @@ $("translateForm").addEventListener("submit", async (e) => {
   }
 });
 
-$("resSpeak").addEventListener("click", () => speak($("resRoman").textContent));
+$("resSpeak").addEventListener("click", () => playWord(resultWord));
 
 // "Add it to the word bank" -> open Contribute with the word filled in.
 $("addMissingBtn").addEventListener("click", () => {
@@ -206,15 +263,65 @@ function translateNow(text) {
 }
 
 // ---------------------------------------------------------------------------
-// 3. LEARN: flashcards from /api/lessons/1. Click a card to flip it.
+// 3. LEARN: choose a lesson, flip flashcards, and listen to recordings
 // ---------------------------------------------------------------------------
 let cards = [];
 let cardIndex = 0;
 
+async function loadLearn() {
+  await loadLessonList();
+  await loadLesson();
+  loadListen();
+}
+
+// Fill the lesson dropdown, e.g. "Numbers · 10 words".
+async function loadLessonList() {
+  try {
+    const lessons = await getJSON("/api/lessons");
+    if (!lessons.some((l) => l.id === currentLessonId) && lessons.length) {
+      currentLessonId = lessons[0].id;
+    }
+    const select = $("lessonSelect");
+    select.textContent = "";
+    for (const l of lessons) {
+      let label = `${l.title} · ${l.words} word${l.words === 1 ? "" : "s"}`;
+      if (l.pending) label += ` · ${l.pending} pending`;
+      const opt = el("option", "", label);
+      opt.value = l.id;
+      opt.dataset.pending = l.pending;
+      opt.selected = l.id === currentLessonId;
+      select.append(opt);
+    }
+  } catch (e) {
+    showMsg($("learnMsg"), e.message, true);
+  }
+}
+
+$("lessonSelect").addEventListener("change", () => {
+  currentLessonId = Number($("lessonSelect").value);
+  localStorage.setItem("lonbridge-lesson", currentLessonId);
+  loadLesson();
+});
+
 async function loadLesson() {
   try {
-    cards = await getJSON(`/api/lessons/${LESSON_ID}`);
+    cards = await getJSON(`/api/lessons/${currentLessonId}`);
     cardIndex = 0;
+    // No approved words yet: explain why and point to Elder Review.
+    const empty = cards.length === 0;
+    $("lessonEmpty").hidden = !empty;
+    $("lessonBody").hidden = empty;
+    if (empty) {
+      const opt = $("lessonSelect").selectedOptions[0];
+      const pending = opt ? Number(opt.dataset.pending) : 0;
+      $("cardCount").textContent = "";
+      $("lessonEmptyText").textContent = pending
+        ? `${pending} word${pending === 1 ? " is" : "s are"} waiting for elder review. ` +
+          "Approve them on the Contribute screen, then come back."
+        : "Add words to this lesson on the Contribute screen.";
+      return;
+    }
+    showMsg($("learnMsg"), "");
     showCard();
   } catch (e) {
     showMsg($("learnMsg"), e.message, true);
@@ -228,19 +335,16 @@ function showCard() {
   // Progress dots
   $("dots").textContent = "";
   cards.forEach((_, i) => {
-    const d = document.createElement("span");
-    if (i < cardIndex) d.className = "done";
-    if (i === cardIndex) d.className = "now";
-    $("dots").append(d);
+    $("dots").append(el("span", i < cardIndex ? "done" : i === cardIndex ? "now" : ""));
   });
 
   $("gotBtn").disabled = done;
   $("againBtn").textContent = done ? "Start again" : "Again";
 
   if (done) {
-    $("cardCount").textContent = cards.length ? "Complete!" : "";
-    $("fcMayek").textContent = cards.length ? "🎉" : "–";
-    showMsg($("learnMsg"), cards.length ? "Lesson complete. Well done!" : "No words in this lesson yet.");
+    $("cardCount").textContent = "Complete!";
+    $("fcMayek").textContent = "🎉";
+    showMsg($("learnMsg"), "Lesson complete. Well done!");
     return;
   }
   const c = cards[cardIndex];
@@ -248,6 +352,7 @@ function showCard() {
   $("fcMayek").textContent = c.mayek;
   $("fcRoman").textContent = c.roman;
   $("fcEnglish").textContent = c.english;
+  setAudioBadge($("fcAudioBadge"), !!c.audio_url);
 }
 
 // Flip the card on click, Enter or Space.
@@ -262,7 +367,7 @@ $("flashcard").addEventListener("keydown", (e) => {
 // The speaker on the back of the card should not flip the card.
 $("fcSpeak").addEventListener("click", (e) => {
   e.stopPropagation();
-  speak($("fcRoman").textContent);
+  playWord(cards[cardIndex]);
 });
 
 // Save the answer with POST /api/progress, then show the next card.
@@ -282,7 +387,35 @@ async function answer(known) {
 }
 
 $("againBtn").addEventListener("click", () => answer(0));
-$("gotBtn").addEventListener("click", () => answer(1));
+$("gotBtn").addEventListener("click", () => { tapSound(); answer(1); });
+
+// Listen section: approved words that have a native recording.
+async function loadListen() {
+  const list = $("listenList");
+  try {
+    const words = (await getJSON("/api/words?status=approved")).filter((w) => w.audio_url);
+    list.textContent = "";
+    if (!words.length) {
+      list.append(el("li", "empty", "No recordings yet. Record one on the Contribute screen."));
+      return;
+    }
+    for (const w of words) {
+      const li = el("li");
+      const info = el("span", "info");
+      info.append(el("b", "", w.roman), el("div", "muted small", w.english));
+      const play = el("button", "play", "▶");
+      play.type = "button";
+      play.setAttribute("aria-label", `Play ${w.roman}`);
+      play.addEventListener("click", () => playWord(w));
+      const mayek = el("span", "mayek", w.mayek);
+      mayek.lang = "mni";
+      li.append(mayek, info, play);
+      list.append(li);
+    }
+  } catch (e) {
+    list.textContent = e.message;
+  }
+}
 
 // ---------------------------------------------------------------------------
 // 4. CONTRIBUTE & REVIEW
@@ -302,7 +435,79 @@ $("fRoman").addEventListener("input", () => {
   }, 250);
 });
 
-// Submit a new word -> saved as "pending".
+// --- Record a pronunciation with the microphone (MediaRecorder) ------------
+const MAX_REC_MS = 5000;           // record at most 5 seconds
+const REC_HINT = "Optional · up to 5 seconds · uploaded with the word";
+let recorder = null;
+let recBlob = null;                // the finished recording
+let recStopTimer, recTick;
+
+if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+  $("recBtn").disabled = true;
+  $("recStatus").textContent = "Recording needs a browser with microphone support (Chrome, Edge, Firefox).";
+}
+
+$("recBtn").addEventListener("click", async () => {
+  // Second click while recording = stop early.
+  if (recorder && recorder.state === "recording") return recorder.stop();
+
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch {
+    return showMsg($("recStatus"), "Microphone not available. Allow microphone access and try again.", true);
+  }
+
+  const chunks = [];
+  recorder = new MediaRecorder(stream);
+  recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+  recorder.onstop = () => {
+    clearTimeout(recStopTimer);
+    clearInterval(recTick);
+    stream.getTracks().forEach((t) => t.stop());            // turn the microphone off
+    recBlob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+    $("recPlayback").src = URL.createObjectURL(recBlob);    // play it back
+    $("recPlayRow").hidden = false;
+    $("recBtn").classList.remove("recording");
+    $("recBtn").textContent = "🎤 Record again";
+    showMsg($("recStatus"), "Recorded. Play it back below; it is uploaded when you submit.");
+  };
+
+  recorder.start();
+  const started = Date.now();
+  $("recBtn").classList.add("recording");
+  $("recBtn").textContent = "■ Stop";
+  const tick = () => {
+    const left = Math.max(0, Math.ceil((MAX_REC_MS - (Date.now() - started)) / 1000));
+    showMsg($("recStatus"), `Recording… ${left} s left. Say the word clearly.`);
+  };
+  tick();
+  recTick = setInterval(tick, 250);
+  recStopTimer = setTimeout(() => recorder.state === "recording" && recorder.stop(), MAX_REC_MS);
+});
+
+function clearRecording() {
+  recBlob = null;
+  if ($("recPlayback").src) URL.revokeObjectURL($("recPlayback").src);
+  $("recPlayback").removeAttribute("src");
+  $("recPlayRow").hidden = true;
+  $("recBtn").textContent = "🎤 Record pronunciation";
+  showMsg($("recStatus"), REC_HINT);
+}
+$("recClear").addEventListener("click", clearRecording);
+
+// Upload a recording for word `id` (POST /api/words/<id>/audio).
+async function uploadRecording(id, blob) {
+  const ext = blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm";
+  const form = new FormData();
+  form.append("audio", blob, `recording.${ext}`);
+  const res = await fetch(`/api/words/${id}/audio`, { method: "POST", body: form });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+// Submit a new word -> saved as "pending" (and its recording, if any).
 $("wordForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
@@ -312,58 +517,99 @@ $("wordForm").addEventListener("submit", async (e) => {
       category: $("fCategory").value,
       dialect: $("fDialect").value,
     });
-    showMsg($("wordMsg"), `Saved as word #${r.id}. Status: pending review.`);
+    let note = "";
+    if (recBlob) {
+      try {
+        await uploadRecording(r.id, recBlob);
+        note = " with a native recording";
+      } catch (err) {
+        note = ` (recording not saved: ${err.message})`;
+      }
+    }
+    showMsg($("wordMsg"), `Saved as word #${r.id}${note}. Status: pending review.`);
     toast("Thank you! Sent for elder review.");
     $("wordForm").reset();
     $("fPreview").textContent = "";
+    clearRecording();
     loadPending();
   } catch (err) {
     showMsg($("wordMsg"), err.message, true);
   }
 });
 
-// Elder Reviewer list: every pending word with an Approve button.
+// Elder Reviewer: pending words grouped by category, each group with
+// "Approve all in this category".
 async function loadPending() {
-  const list = $("pendingList");
+  const box = $("pendingList");
   try {
     const words = await getJSON("/api/words?status=pending");
     $("pendingCount").textContent = `${words.length} pending`;
-    list.textContent = "";
+    box.textContent = "";
     if (!words.length) {
-      const li = document.createElement("li");
-      li.className = "empty";
-      li.textContent = "Nothing waiting for review 🎉";
-      list.append(li);
+      const ul = el("ul", "review-list");
+      ul.append(el("li", "empty", "Nothing waiting for review 🎉"));
+      box.append(ul);
       return;
     }
-    for (const w of words) list.append(pendingRow(w));
+
+    // Group the words by category (the API already sorts by category).
+    const groups = new Map();
+    for (const w of words) {
+      if (!groups.has(w.category)) groups.set(w.category, []);
+      groups.get(w.category).push(w);
+    }
+
+    for (const [category, list] of groups) {
+      const group = el("div", "cat-group");
+      const head = el("div", "cat-head");
+      head.append(el("h3", "", `${category} · ${list.length}`));
+      const all = el("button", "btn green", "Approve all in this category");
+      all.type = "button";
+      all.addEventListener("click", () => approveCategory(category, all));
+      head.append(all);
+      const ul = el("ul", "review-list");
+      for (const w of list) ul.append(pendingRow(w));
+      group.append(head, ul);
+      box.append(group);
+    }
   } catch (e) {
-    list.textContent = e.message;
+    box.textContent = e.message;
+  }
+}
+
+async function approveCategory(category, btn) {
+  btn.disabled = true;
+  try {
+    const r = await postJSON("/api/words/approve-all", { category });
+    toast(`${r.approved} “${category}” word${r.approved === 1 ? "" : "s"} approved.`);
+    loadPending();
+  } catch (e) {
+    btn.disabled = false;
+    toast(e.message);
   }
 }
 
 // One row of the review list. Built with textContent, so text typed by
 // contributors is shown as plain text and can never run as HTML/JavaScript.
 function pendingRow(w) {
-  const li = document.createElement("li");
-
-  const mayek = document.createElement("span");
-  mayek.className = "mayek";
+  const li = el("li");
+  const mayek = el("span", "mayek", w.mayek);
   mayek.lang = "mni";
-  mayek.textContent = w.mayek;
 
-  const info = document.createElement("span");
-  info.className = "info";
-  const roman = document.createElement("b");
-  roman.textContent = w.roman;
-  const meta = document.createElement("div");
-  meta.className = "muted small";
-  meta.textContent = `${w.english} · ${w.category} · ${w.dialect}`;
-  info.append(roman, meta);
+  const info = el("span", "info");
+  info.append(el("b", "", w.roman), el("div", "muted small", `${w.english} · ${w.dialect}`));
+  li.append(mayek, info);
 
-  const btn = document.createElement("button");
-  btn.className = "btn green";
-  btn.textContent = "Approve";
+  // ▶ play the contributor's recording, so the elder can check it
+  if (w.audio_url) {
+    const play = el("button", "play", "▶");
+    play.type = "button";
+    play.setAttribute("aria-label", `Play recording of ${w.roman}`);
+    play.addEventListener("click", () => playWord(w));
+    li.append(play);
+  }
+
+  const btn = el("button", "btn green", "Approve");
   let approved = false;
   btn.addEventListener("click", async () => {
     // Second click: the word is approved, so "Try it" opens Translate.
@@ -383,13 +629,13 @@ function pendingRow(w) {
     }
     btn.disabled = false;
   });
-
-  li.append(mayek, info, btn);
+  li.append(btn);
   return li;
 }
 
 // ---------------------------------------------------------------------------
-// 5. PROGRESS: words known (from the API) + weekly chart (this browser)
+// 5. PROGRESS: words known and lessons done (from the API),
+//    weekly chart (this browser)
 // ---------------------------------------------------------------------------
 
 // The database has no dates yet, so daily "Got it" counts are kept in the
@@ -405,15 +651,10 @@ function countToday() {
 }
 
 async function loadProgress() {
-  // Words known and lessons done.
   try {
-    const [prog, words] = await Promise.all([
-      getJSON(`/api/progress/${USER_ID}`),
-      getJSON(`/api/lessons/${LESSON_ID}`),
-    ]);
+    const prog = await getJSON(`/api/progress/${USER_ID}`);
     $("statWords").textContent = prog.words_known;
-    const lessonDone = words.length > 0 && words.every((w) => prog.known_word_ids.includes(w.id));
-    $("statLessons").textContent = lessonDone ? 1 : 0;
+    $("statLessons").textContent = prog.lessons_done;
   } catch (e) {
     $("statWords").textContent = "?";
   }
@@ -433,17 +674,10 @@ async function loadProgress() {
   const chart = $("weekChart");
   chart.textContent = "";
   for (const d of days) {
-    const day = document.createElement("div");
-    day.className = "day" + (d.today ? " today" : "");
-    const count = document.createElement("span");
-    count.className = "count";
-    count.textContent = d.count || "";
-    const col = document.createElement("div");
-    col.className = "col";
+    const day = el("div", "day" + (d.today ? " today" : ""));
+    const col = el("div", "col");
     col.style.height = (d.count / max) * 80 + "%";   // 80%: leave room for labels
-    const label = document.createElement("span");
-    label.textContent = d.label;
-    day.append(count, col, label);
+    day.append(el("span", "count", d.count ? String(d.count) : ""), col, el("span", "", d.label));
     chart.append(day);
   }
 }

@@ -5,14 +5,28 @@ Five tables (Section 4.4 of the report):
 
 The `status` column in `words` is how elder review works: a word is
 'pending' (hidden from learners) until a reviewer sets it to 'approved'.
+
+Words are loaded from data/words.csv. To add words, edit that file and
+restart the app: rows that are not yet in the database are added.
 """
+import csv
+import re
 import sqlite3
 from pathlib import Path
 
-from translit import roman_to_mayek
+from translit import transliterate
 
 # The database file lives next to this script.
 DB_PATH = Path(__file__).with_name("lonbridge.db")
+
+# Word list (sample data, must be verified by native speakers).
+WORDS_CSV = Path(__file__).with_name("data") / "words.csv"
+
+# One lesson per category, in this order. "Greetings" stays lesson 1.
+LESSONS = [
+    ("Greetings", 1), ("Family", 1), ("Numbers", 1), ("Food", 1), ("Nature", 1),
+    ("Body", 2), ("Colours", 2), ("Phrases", 2),
+]
 
 # ---------------------------------------------------------------------------
 # 1. Table definitions
@@ -51,21 +65,82 @@ CREATE TABLE IF NOT EXISTS progress (               -- what each learner knows
 );
 """
 
+
 # ---------------------------------------------------------------------------
-# 2. Seed data
+# 2. Helpers
 # ---------------------------------------------------------------------------
-# SAMPLE DATA ONLY. These entries are placeholders for the prototype and
-# MUST be checked by native Meiteilon speakers before real use.
-# Format: (english, roman, category, status)
-SEED = [
-    ("hello",     "khurumjari",  "greetings", "approved"),
-    ("thank you", "thagatchari", "greetings", "approved"),
-    ("water",     "ising",       "nature",    "approved"),
-    ("mother",    "ima",         "family",    "pending"),
-    ("father",    "ipa",         "family",    "pending"),
-    ("house",     "yum",         "home",      "pending"),
-    ("fire",      "mei",         "nature",    "pending"),
-]
+def audio_name(roman: str) -> str:
+    """Safe file name for a recording: 'nangi ming kari' -> 'nangi-ming-kari'."""
+    return re.sub(r"[^a-z0-9]+", "-", roman.lower()).strip("-")
+
+
+def read_words_csv(path=None):
+    """Read data/words.csv and return a list of dicts.
+    Lines starting with '#' are comments and are skipped."""
+    path = Path(path or WORDS_CSV)
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        lines = [line for line in f if line.strip() and not line.lstrip().startswith("#")]
+    rows = []
+    for r in csv.DictReader(lines):
+        english = (r.get("english") or "").strip().lower()
+        roman = (r.get("roman") or "").strip().lower()
+        if not english or not roman:
+            continue                                   # skip incomplete rows
+        status = (r.get("status") or "pending").strip().lower()
+        rows.append({
+            "english": english,
+            "roman": roman,
+            "category": (r.get("category") or "general").strip().lower(),
+            "dialect": (r.get("dialect") or "Imphal (standard)").strip(),
+            "status": status if status in ("pending", "approved") else "pending",
+        })
+    return rows
+
+
+def link_lesson_words(con):
+    """Put every word into the lesson whose title matches its category
+    (e.g. category 'food' -> lesson 'Food'). Safe to run many times."""
+    con.execute("""
+        INSERT INTO lesson_words (lesson_id, word_id)
+        SELECT l.id, w.id FROM lessons l
+        JOIN words w ON w.category = LOWER(l.title)
+        WHERE NOT EXISTS (SELECT 1 FROM lesson_words lw
+                          WHERE lw.lesson_id = l.id AND lw.word_id = w.id)""")
+
+
+# Remember which (database, CSV version) pairs are already synced, so the
+# CSV is read only once per change instead of on every request.
+_synced = set()
+
+
+def sync_words_from_csv(con, db_key):
+    """Add CSV words that are not in the database yet, create missing
+    lessons, and link words to lessons."""
+    csv_version = WORDS_CSV.stat().st_mtime_ns if WORDS_CSV.exists() else 0
+    has_words = con.execute("SELECT 1 FROM words LIMIT 1").fetchone()
+    if (db_key, csv_version) in _synced and has_words:
+        return
+
+    # Lessons (in order, so "Greetings" is lesson 1 in a new database)
+    for title, level in LESSONS:
+        if not con.execute("SELECT 1 FROM lessons WHERE title = ?", (title,)).fetchone():
+            con.execute("INSERT INTO lessons (title, level) VALUES (?, ?)", (title, level))
+
+    # Words: the mayek column is filled by translit.py
+    if WORDS_CSV.exists():
+        for w in read_words_csv():
+            exists = con.execute("SELECT 1 FROM words WHERE english = ? AND roman = ?",
+                                 (w["english"], w["roman"])).fetchone()
+            if not exists:
+                con.execute(
+                    "INSERT INTO words (english, roman, mayek, category, dialect, status, audio_file)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (w["english"], w["roman"], transliterate(w["roman"]), w["category"],
+                     w["dialect"], w["status"], f"audio/{audio_name(w['roman'])}.mp3"))
+
+    link_lesson_words(con)
+    con.commit()
+    _synced.add((db_key, csv_version))
 
 
 # ---------------------------------------------------------------------------
@@ -80,35 +155,24 @@ def connect(path=None):
 
 
 def init_db(path=None):
-    """Create the tables, add the seed data if the database is empty,
-    and return an open connection."""
+    """Create the tables, load words and lessons, and return an open connection."""
+    path = Path(path or DB_PATH)
     con = connect(path)
     con.executescript(SCHEMA)
 
-    # Only seed a brand-new (empty) database.
-    if con.execute("SELECT COUNT(*) FROM words").fetchone()[0] == 0:
-        # Sample words; the mayek column is filled by translit.py.
-        for eng, rom, cat, status in SEED:
-            con.execute(
-                "INSERT INTO words (english, roman, mayek, category, status, audio_file)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                (eng, rom, roman_to_mayek(rom), cat, status, f"audio/{rom}.mp3"))
-
-        # One lesson, "Greetings", holding all greetings words.
-        lesson_id = con.execute(
-            "INSERT INTO lessons (title, level) VALUES ('Greetings', 1)").lastrowid
-        con.execute(
-            "INSERT INTO lesson_words SELECT ?, id FROM words WHERE category = 'greetings'",
-            (lesson_id,))
-
-        # Two demo users.
+    # Two demo users, only in a brand-new database
+    if con.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
         con.execute("INSERT INTO users (name, role) VALUES ('Demo Learner', 'learner')")
         con.execute("INSERT INTO users (name, role) VALUES ('Elder Reviewer', 'reviewer')")
         con.commit()
+
+    sync_words_from_csv(con, str(path.resolve()))
     return con
 
 
 # Running `python database.py` creates the database once.
 if __name__ == "__main__":
-    init_db().close()
-    print(f"Database ready: {DB_PATH}")
+    con = init_db()
+    n = con.execute("SELECT COUNT(*) FROM words").fetchone()[0]
+    con.close()
+    print(f"Database ready: {DB_PATH} ({n} words)")

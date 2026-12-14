@@ -1,0 +1,4 @@
+{
+    // VS Code suggests these when the folder is opened (needed for F5)
+    "recommendations": ["ms-python.python", "ms-python.debugpy"]
+}

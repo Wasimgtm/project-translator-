@@ -269,6 +269,42 @@ input:focus { outline: none; border-color: var(--coral); }
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+/* ---------- Lesson dropdown ---------- */
+select {
+  width: 100%; padding: 12px 14px; margin: 4px 0 12px; font: inherit; font-weight: 600;
+  border: 1.5px solid var(--line); border-radius: 14px; background: #fff; color: var(--text);
+  cursor: pointer;
+}
+select:focus { outline: none; border-color: var(--coral); }
+
+/* ---------- Audio badges ---------- */
+.badge.native { background: var(--green-soft); color: var(--green); }   /* real recording */
+.badge.tts { background: #FDEBD9; color: #B4520F; }                   /* browser voice */
+.face .badge { margin-top: 2px; }
+
+/* ---------- Record a pronunciation ---------- */
+.record { margin: 4px 0 12px; }
+.record .error { color: #B42318; }
+.btn.rec { background: #fff; color: var(--coral); border: 1.5px dashed var(--coral); }
+.btn.rec.recording { background: #D92D20; color: #fff; border-color: #D92D20;
+                     animation: pulse 1s infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 8px rgba(217, 45, 32, .15); } }
+.rec-play { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.rec-play audio { flex: 1; height: 36px; min-width: 0; }
+.link-btn { background: none; border: none; color: var(--muted); text-decoration: underline;
+            cursor: pointer; font: inherit; font-size: 13px; }
+
+/* ---------- Review groups (one per category) ---------- */
+.cat-group { margin-bottom: 14px; }
+.cat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            margin: 10px 0 8px; }
+.cat-head h3 { margin: 0; font-size: 15px; text-transform: capitalize; }
+.cat-head .btn { width: auto; padding: 7px 12px; font-size: 12px; }
+
+/* Small round play button */
+.play { width: 34px; height: 34px; border-radius: 50%; border: none; cursor: pointer;
+        background: var(--green); color: #fff; font-size: 13px; flex: none; }
+
 /* Respect users who prefer less motion */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

@@ -1,0 +1,17 @@
+{
+    // Use the project's virtual environment (on macOS/Linux choose
+    // venv/bin/python with "Python: Select Interpreter" once).
+    "python.defaultInterpreterPath": "${workspaceFolder}/venv/Scripts/python.exe",
+    "python.terminal.activateEnvironment": true,
+
+    // Show the 8+ pytest tests in the Testing panel (flask icon)
+    "python.testing.pytestEnabled": true,
+    "python.testing.unittestEnabled": false,
+    "python.testing.pytestArgs": ["-v"],
+
+    // Hide clutter in the Explorer
+    "files.exclude": {
+        "**/__pycache__": true,
+        "**/.pytest_cache": true
+    }
+}
